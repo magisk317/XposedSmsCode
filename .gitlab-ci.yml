@@ -1,29 +1,29 @@
 include:
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/android.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/android-release.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/telegram.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/renovate.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/cancel-mr-pipelines.yml
   # Utility-job anchor (alpine, pinned): the GitHub mirror and the README-badge
   # job extend it instead of pinning their own image.
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/utility.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/github-sync.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ae9df2649ee47934c35f676439e1ffd9528db604"
+    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
     file: /.gitlab/ci/readme-badges.yml
 
 workflow:
@@ -49,7 +49,7 @@ stages:
 
 variables:
   MAGISK_CI_TOOLKIT_REPOSITORY: "https://gitlab.com/magisk3171/shared/magisk-ci-toolkit.git"
-  MAGISK_CI_TOOLKIT_REF: "ae9df2649ee47934c35f676439e1ffd9528db604"
+  MAGISK_CI_TOOLKIT_REF: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
   MAGISK_CANCEL_OLDER_MR_PIPELINES: "true"
   # All Android jobs (test/detekt/build/bundle/publish) read this tag, which
   # both the arm64 and the Debian ct101 amd64 group runners carry. GitLab
@@ -167,9 +167,7 @@ android:test:
   # Prioritize build so compilation fails fast and releases/APKs are produced
   # first; detekt and tests run automatically after build and do not depend on
   # delivery or manual release actions.
-  needs:
-    - job: android:build
-      artifacts: false
+  needs: []
   script:
     - |
       set -euo pipefail
@@ -281,6 +279,21 @@ android:ci-script-tests:
         exit 1
       fi
 
+android:build-warnings:
+  extends: .magisk_android_build_warnings
+  stage: quality
+  # Delivery first: run after build/release, never block the pipeline.
+  # Pull the build log only when it exists; a failed/absent build still runs
+  # this job (optional + when: always), which then exits 0 with a notice.
+  needs:
+    - job: android:build
+      artifacts: true
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
 android:detekt:
   extends:
     - .magisk_android_detekt
@@ -292,9 +305,7 @@ android:detekt:
   # Prioritize build so compilation fails fast and releases/APKs are produced
   # first; detekt and tests run automatically after build and do not depend on
   # delivery or manual release actions.
-  needs:
-    - job: android:build
-      artifacts: false
+  needs: []
   artifacts:
     name: "XposedSmsCode-detekt-$CI_COMMIT_REF_SLUG"
     when: always
@@ -518,8 +529,15 @@ telegram:ci:
     MAGISK_TELEGRAM_PROJECT_TAG: "📌 #XposedSmsCode"
     MAGISK_TELEGRAM_PROJECT_NAME: "XposedSmsCode"
     MAGISK_TELEGRAM_CI_BRANCH: "beta"
+    MAGISK_TELEGRAM_OTA_VERSION_PATH: "ci-dist/com.github.tianma8023.xposed.smscode/version.txt"
+    MAGISK_TELEGRAM_OTA_MARKER_PATH: "ci-dist/telegram-announcement.txt"
     # CI builds are informational; no need to pin in the new CI room.
     MAGISK_TELEGRAM_PIN: "false"
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - ci-dist/telegram-announcement.txt
   needs:
     - job: android:build
       artifacts: true
