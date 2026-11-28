@@ -3,7 +3,7 @@ package io.github.magisk317.smscode.di
 import io.github.magisk317.smscode.presentation.BuildConfig
 import io.github.magisk317.smscode.security.CiUpdateGateVault
 import io.github.magisk317.smscode.ui.home.AppConfigViewModel
-import io.github.magisk317.smscode.ui.home.CloudBackupViewModel
+import io.github.magisk317.smscode.ui.home.CloudBackupShellViewModel
 import io.github.magisk317.smscode.ui.home.SettingsViewModel
 import io.github.magisk317.smscode.ui.record.CodeRecordViewModel
 import io.github.magisk317.uikit.update.AppUpdateChecker
@@ -23,7 +23,7 @@ import org.koin.dsl.module
 val uiModule = module {
     viewModelOf(::AppConfigViewModel)
     viewModelOf(::SettingsViewModel)
-    viewModelOf(::CloudBackupViewModel)
+    viewModelOf(::CloudBackupShellViewModel)
     viewModelOf(::CodeRecordViewModel)
 
     single {
@@ -42,6 +42,8 @@ val uiModule = module {
                 artifactPath = "ci-dist/com.github.tianma8023.xposed.smscode/{versionName}/app-ci.apk",
                 versionSidecarPath = "ci-dist/com.github.tianma8023.xposed.smscode/version.txt",
                 manifestPath = "ci-dist/com.github.tianma8023.xposed.smscode/{versionName}/app-ci-manifest.json",
+                announcementPath = "ci-dist/telegram-announcement.txt",
+                announcementJobName = "telegram:ci",
             ),
             isPlayFlavor = { isPlayFlavor },
             buildProvenance = { isCiOrDebug },
