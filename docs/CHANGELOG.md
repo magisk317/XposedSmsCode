@@ -2,6 +2,17 @@
 
 本日志记录了项目重构后的主要变更。
 
+
+---
+## [v3.4.5] - 2026-11-28
+- 版本：`versionCode 139` / `versionName 3.4.5`。
+- `[fix]` 修复短信通知标记、倒计时与自投递处理。#273 #274 #275
+- `[refactor]` 重整设置、记录与共享 Hook 结构。
+- `[ci]` 对齐 OTA 检查与构建门禁。
+- `[deps]` 升级 Kotlin、Gradle、AGP 与相关依赖。
+
+> Full Changelog: https://gitlab.com/magisk3171/XposedSmsCode/-/compare/v3.4.4...v3.4.5
+
 ---
 ## [v3.4.4] - 2026-11-16
 - 版本：`versionCode 138` / `versionName 3.4.4`。

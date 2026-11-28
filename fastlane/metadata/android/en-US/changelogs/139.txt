@@ -1,0 +1,6 @@
+- Updated to 3.4.5 (139).
+- Fixed SMS notification tags, countdowns, and self-post handling. #273 #274 #275
+- Refined settings, records, and shared hook structure.
+- Aligned OTA checks and build gates.
+- Updated Kotlin, Gradle, AGP, and related dependencies.
+- https://gitlab.com/magisk3171/XposedSmsCode/-/releases
