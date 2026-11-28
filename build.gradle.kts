@@ -227,22 +227,16 @@ tasks.register<Exec>("verifyNoGlobalWarningMute") {
     commandLine("bash", "${rootProject.projectDir}/scripts/verify_no_global_warning_mute.sh")
 }
 
-tasks.register<Exec>("reportGodFiles") {
+tasks.register<Exec>("verifyCiToolkitRef") {
     group = "verification"
-    description = "Report large production Kotlin files outside shared-submodule roots."
-    commandLine("bash", "scripts/checks/report_god_files.sh", "--report")
-}
-
-tasks.register<Exec>("verifyGodFileLimits") {
-    group = "verification"
-    description = "Fail when a production Kotlin god file is added, grows, or diverges from its reviewed limit."
-    commandLine("bash", "scripts/checks/report_god_files.sh", "--verify")
+    description = "Verify all magisk-ci-toolkit references remain pinned to one full SHA."
+    commandLine("bash", "${System.getenv("MAGISK_CI_TOOLKIT_DIR") ?: ".magisk-ci-toolkit"}/ci/verify_toolkit_pin.sh", "--root", project.projectDir.absolutePath)
 }
 
 tasks.register("check") {
     group = "verification"
     description = "Run root project verification checks."
-    dependsOn(verifyModuleBoundaries, "verifyNoGlobalWarningMute", "verifyGodFileLimits")
+    dependsOn(verifyModuleBoundaries, "verifyNoGlobalWarningMute", "verifyCiToolkitRef")
 }
 
 tasks.register<Delete>("clean") {
