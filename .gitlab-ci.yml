@@ -374,6 +374,10 @@ android:release:aab:
 
 android:release:gitlab:
   extends: .magisk_android_gitlab_release
+  # The shared publisher uploads the prepared asset directory; the local wrapper
+  # adds build-info.json with the version chosen in play-release.env.
+  script:
+    - bash scripts/release/publish_gitlab_release.sh
   resource_group: xposed-android-release-publish
   stage: release
   tags:
