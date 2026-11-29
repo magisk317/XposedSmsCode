@@ -6,6 +6,13 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 : "${CI_COMMIT_TAG:?CI_COMMIT_TAG is required}"
 : "${CI_PROJECT_URL:?CI_PROJECT_URL is required}"
 
+ENV_FILE="${MAGISK_RELEASE_ENV_FILE:-$ROOT_DIR/play-release.env}"
+[[ -f "$ENV_FILE" ]] || { echo "ERROR: missing $ENV_FILE" >&2; exit 1; }
+release_version_code="$(sed -nE 's/^MAGISK_PLAY_VERSION_CODE="?([0-9]+)"?$/\1/p' "$ENV_FILE" | head -n1)"
+[[ -n "$release_version_code" ]] || { echo "ERROR: release metadata has no MAGISK_PLAY_VERSION_CODE" >&2; exit 1; }
+
+bash "$ROOT_DIR/scripts/release/verify_release_version_axis.sh" "$release_version_code"
+
 notes_file="${MAGISK_RELEASE_NOTES_FILE:-release-notes.md}"
 release_notes_args=(
   --tag "$CI_COMMIT_TAG"

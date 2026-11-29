@@ -12,6 +12,11 @@ grep -Fq 'scripts/release/publish_gitlab_release.sh' "$root_dir/.gitlab-ci.yml" 
   echo 'FAIL: release job does not call publish_gitlab_release.sh' >&2
   exit 1
 }
+grep -Fq 'scripts/release/verify_release_version_axis.sh' "$root_dir/scripts/release/publish_gitlab_release.sh" || {
+  echo 'FAIL: release publisher does not run version-axis guard' >&2
+  exit 1
+}
+
 grep -Fq 'versionCode' "$root_dir/scripts/release/prepare_gitlab_release_assets.sh" || {
   echo 'FAIL: asset preparer does not write versionCode' >&2
   exit 1
