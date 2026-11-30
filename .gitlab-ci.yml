@@ -320,6 +320,11 @@ security:gitleaks:
     name: ghcr.io/gitleaks/gitleaks:v8.30.1
     entrypoint: [""]
   stage: quality
+  # git-history scan only: the image ships gitleaks, so the job needs no
+  # Android SDK. Left untagged, it lands on whatever runner accepts untagged
+  # work, which is how it ended up on a dead runner; pin it to arm64.
+  tags:
+    - $XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG
   needs: []
   script:
     - gitleaks detect --source . --redact --no-banner
