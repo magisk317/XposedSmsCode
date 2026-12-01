@@ -21,6 +21,10 @@ release_notes_args=(
   --play-url "${MAGISK_ANDROID_RELEASE_PLAY_URL:-}"
   --gitlab-project-url "$CI_PROJECT_URL"
   --output "$notes_file"
+  --table-head "架构|XposedSmsCode APK"
+  --table-abis "arm64-v8a=arm64,armeabi-v7a=armv7,x86=x86,x86_64=x64,universal=universal"
+  --table-columns "XSC|XposedSmsCode|.apk|1E88E5"
+  --table-source gitlab
 )
 if [[ "${MAGISK_ANDROID_RELEASE_SHOW_PLAY_LINK:-true}" != "true" ]]; then
   release_notes_args+=(--no-play-link)

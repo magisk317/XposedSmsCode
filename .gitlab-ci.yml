@@ -1,29 +1,29 @@
 include:
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/android.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/android-release.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/telegram.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/renovate.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/cancel-mr-pipelines.yml
   # Utility-job anchor (alpine, pinned): the GitHub mirror and the README-badge
   # job extend it instead of pinning their own image.
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/utility.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/github-sync.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+    ref: "1e584927888dc36a740d71e4b9b236bdf2814824"
     file: /.gitlab/ci/readme-badges.yml
 
 workflow:
@@ -49,7 +49,7 @@ stages:
 
 variables:
   MAGISK_CI_TOOLKIT_REPOSITORY: "https://gitlab.com/magisk3171/shared/magisk-ci-toolkit.git"
-  MAGISK_CI_TOOLKIT_REF: "a5114c5c5523e0306ed2efc14164ffd1dc168fef"
+  MAGISK_CI_TOOLKIT_REF: "1e584927888dc36a740d71e4b9b236bdf2814824"
   MAGISK_CANCEL_OLDER_MR_PIPELINES: "true"
   # All Android jobs (test/detekt/build/bundle/publish) read this tag, which
   # both the arm64 and the Debian ct101 amd64 group runners carry. GitLab
