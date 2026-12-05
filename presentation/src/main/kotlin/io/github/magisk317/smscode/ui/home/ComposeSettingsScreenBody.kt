@@ -206,7 +206,6 @@ internal fun ComposeSettingsScreenBody(
                     verticalArrangement = Arrangement.spacedBy(Const.SPACING_SMALL.dp),
                 ) {
 
-                    SettingsEntitlementSection(state)
                     SettingsGeneralSection(state)
                     SettingsSmsCodeSection(state)
                     SettingsAutoInputSection(state)

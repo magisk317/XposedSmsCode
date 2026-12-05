@@ -65,7 +65,7 @@ XposedSmsCode（XSC）是一个 Android/Kotlin LSPosed/Xposed 模块：在宿主
 | `:smscode-core:verification` | `smscode/core/verification/`（子模块） |
 | `:smscode-core:db` | `smscode/core/db/`（子模块） |
 | `:magisk-ui-kit`（+ `:billing` / `:update`） | `magisk-ui-kit/`（子模块） |
-| `:magisk-xposed-kit`（+ `:logging` / `:logging-core` / `:diagnostics` / `:permission` / `:entitlement`） | `magisk-xposed-kit/`（子模块） |
+| `:magisk-xposed-kit`（+ `:logging` / `:logging-core` / `:diagnostics` / `:permission`） | `magisk-xposed-kit/`（子模块） |
 
 注意 XSC **不接入** `:magisk-xposed-kit:keepalive`——该模块供 xinyi-relay 与
 MiPushFramework 使用，本仓的保活策略留在 `runtime`/`hook` 主项目侧。
@@ -82,7 +82,7 @@ MiPushFramework 使用，本仓的保活策略留在 `runtime`/`hook` 主项目�
 | `:runtime` | 数据主层：`common/constant`、`data/db`、`data/prefs`、`data/update`、`feature/backup`、`feature/store`、`forwarder/*` | 禁止 Compose/UI API；对外优先 facade |
 | `:smscode-core:*` | 共享验证码主链与跨项目公共能力（唯一共享实现来源） | 不得反向依赖主项目模块或 `:magisk-ui-kit` |
 | `:magisk-ui-kit` | 共享 UI chrome（搜索面、tab scaffold、系统栏 scrim） | 父模块只保留路由/业务差异，不复制 chrome 样式 |
-| `:magisk-xposed-kit:*` | 共享 Xposed 侧能力：logging / logging-core / diagnostics / permission / entitlement | — |
+| `:magisk-xposed-kit:*` | 共享 Xposed 侧能力：logging / logging-core / diagnostics / permission | — |
 | `smscode/rules` | 内容型子模块：官方验证码规则快照与远程目录结构 | 只作 APK assets，不进 Kotlin 依赖图 |
 
 ## 共享子模块生态
@@ -96,7 +96,7 @@ MiPushFramework 使用，本仓的保活策略留在 `runtime`/`hook` 主项目�
 |---|---|
 | `build-logic` | convention 插件（见下节） |
 | `magisk-ui-kit` | 共享 UI chrome：root + `billing` + `update` |
-| `magisk-xposed-kit` | 共享 Xposed 能力：logging / logging-core / diagnostics / permission / entitlement（`keepalive` 仅供 xinyi-relay / MiPushFramework） |
+| `magisk-xposed-kit` | 共享 Xposed 能力：logging / logging-core / diagnostics / permission（`keepalive` 仅供 xinyi-relay / MiPushFramework） |
 | `smscode/core` | 共享领域层 7 模块 |
 | `smscode/rules` | 官方验证码规则快照 |
 
@@ -168,11 +168,6 @@ smscode-core:* 不反向依赖任何主项目模块；smscode/rules 不进依赖
 - 依赖仓库（均带 content 过滤，按组收敛）：
   - `google()` / `mavenCentral()`：AndroidX 与 Kotlin 生态。
   - `JitPack`：仅 `com.github.*`（libsu）。
-  - `MagiskMobilePrivate`：GitLab 包注册表，仅 `com.magisk317.mobile`
-    （`entitlement-android`）。
-- **无需凭据**：两个 GitLab 包注册表所属项目均为 public，匿名读取即可；
-  URL 走 `gradleProperty -> 环境变量 -> 默认值` 回退链，不落任何 token，
-  与 MiPush（无私有仓）、xinyi（多一个 `rustls` GitLabPackages）写法一致。
 - JDK：本地构建用自己的 toolchain；CI JDK 由 toolkit 基础镜像提供
   （`eclipse-temurin:27_35-jdk-resolute`），本仓不重复声明。
 

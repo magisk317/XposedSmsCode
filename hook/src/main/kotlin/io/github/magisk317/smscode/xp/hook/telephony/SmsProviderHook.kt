@@ -28,9 +28,7 @@ private object XscSmsProviderHookHost : SmsProviderHookHost {
     ): SmsProviderWriteDecision = SmsProviderBlacklistEngine.evaluate(
         match = { sender, body -> SmsBlacklistUtils.match(pluginContext, sender, body) },
         enabled = runCatching { HookRuntimeBridge.prefsAccess.isEnabled(pluginContext) }.getOrDefault(false),
-        entitlementAllowed = runCatching {
-            HookRuntimeBridge.prefsAccess.mobileAutomationAllowed(pluginContext)
-        }.getOrDefault(false),
+        entitlementAllowed = true,
         conflictSuppressed = runCatching {
             ModuleConflictArbiter.shouldSuppressByRelay(phoneContext, "XscSmsProviderHookHost")
         }.getOrDefault(false),

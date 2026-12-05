@@ -7,7 +7,6 @@ plugins {
     id("magisk.android.distribution")
     // Carries the distribution identity (gate flag + channel) the hook process
     // reports with its diagnostics attributes.
-    id("magisk.mobile.gate")
     id("kotlin-parcelize")
 }
 

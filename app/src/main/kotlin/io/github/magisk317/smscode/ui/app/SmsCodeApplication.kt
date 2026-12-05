@@ -12,7 +12,6 @@ import com.github.tianma8023.xposed.smscode.BuildConfig
 import io.github.magisk317.smscode.common.constant.PrefConst
 import io.github.magisk317.xposed.runtime.state.RuntimeStateStore
 import io.github.magisk317.smscode.runtime.common.prefs.AppPreferencesDataStore
-import io.github.magisk317.uikit.entitlement.MobileGate
 import io.github.magisk317.smscode.common.utils.XscPreferenceHooks
 import io.github.magisk317.smscode.common.utils.HookPreferenceMirror
 import io.github.magisk317.xposed.capability.utils.ModuleActivationStore
@@ -33,12 +32,6 @@ import io.github.magisk317.xposed.logging.DefaultLogSanitizer
 import io.github.magisk317.smscode.di.appModule
 import io.github.magisk317.smscode.di.billingModule
 import io.github.magisk317.smscode.di.uiModule
-import com.magisk317.mobile.entitlement.MobileEntitlementBridge
-import io.github.magisk317.smscode.security.CiUpdateGateVault
-import com.magisk317.mobile.entitlement.MobileEntitlementConfig
-import com.magisk317.mobile.entitlement.MobileEntitlementCoordinator
-import com.magisk317.mobile.entitlement.MobileEntitlementPublishedState
-import com.magisk317.mobile.entitlement.MobileEntitlementRuntime
 import io.github.magisk317.smscode.runtime.RuntimeCodeRecordRestoreFacade
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -59,8 +52,6 @@ import io.github.magisk317.xposed.logging.configureForInstallation
 class SmsCodeApplication : Application() {
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var startedActivityCount: Int = 0
-    private var entitlementForegroundPrimed = false
 
     override fun onCreate() {
         super.onCreate()
@@ -73,26 +64,6 @@ class SmsCodeApplication : Application() {
         )
         RuntimeCrashLogs.install(this)
         AppPreferencesDataStore.install(XscPreferenceHooks)
-        if (BuildConfig.ENABLE_MOBILE_ENTITLEMENT) {
-            configureMobileEntitlement()
-        } else {
-            // Play distribution ships without the activation gate; publish an
-            // always-allowed snapshot so the automation gates (app and hook
-            // mirror) see the open state, including installs that cached an
-            // unactivated decision.
-            // KMP main (6360b89): MobileGate lives in commonMain now, so the
-            // Context parameter and the Context-taking lambdas it used to
-            // thread through are gone - the closures capture the application
-            // context directly.
-            MobileGate.publishAlwaysAllowed(
-                persist = {
-                    AppPreferencesDataStore.batchEdit(applicationContext) {
-                        setBoolean(PrefConst.KEY_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED, true)
-                    }
-                },
-                mirror = { HookPreferenceMirror.publish(applicationContext) },
-            )
-        }
         if (logPolicy.loggingEnabled) {
             android.util.Log.w("smscode", "SmsCodeApplication.onCreate() START")
         }
@@ -124,9 +95,7 @@ class SmsCodeApplication : Application() {
                         "os.name" to "android",
                         "os.version" to Build.VERSION.RELEASE,
                         "os.api_level" to Build.VERSION.SDK_INT.toString(),
-                        // Lets the cloud side split play from sideload installs,
-                        // which share version and commit.
-                        "distribution.channel" to BuildConfig.MOBILE_ENTITLEMENT_CHANNEL,
+                        "distribution.channel" to if (BuildConfig.HAS_BILLING) "play" else "sideload",
                     ),
                 projectId = "83955172",
                 projectName = "XposedSmsCode",
@@ -168,46 +137,8 @@ class SmsCodeApplication : Application() {
         importPendingCodeRecords()
         syncPreferences()
         registerLicenseActivityKiller()
-        if (BuildConfig.ENABLE_MOBILE_ENTITLEMENT) {
-            // entitlement 100% 保留：任何分发形态都初始化激活协调器
-            MobileEntitlementCoordinator.initialize(this, applicationScope)
-        }
-        // 备份只在「版本真的动了、且这个构建自己没有激活」时才花掉，所以 Release 也读：
-        // 这里没有任何收回激活的动作，漏恢复只会让用户白跑一次服务器。
-        CiUpdateGateVault.restoreIfEligible(this)
     }
 
-
-    private fun configureMobileEntitlement() {
-        MobileEntitlementRuntime.configure(
-            MobileEntitlementConfig(
-                apiOrigin = BuildConfig.MOBILE_ENTITLEMENT_API_ORIGIN,
-                signingPublicJwk = BuildConfig.MOBILE_ENTITLEMENT_SIGNING_PUBLIC_JWK,
-                appId = "xposed-sms-code",
-                channel = BuildConfig.MOBILE_ENTITLEMENT_CHANNEL,
-                enforced = BuildConfig.MOBILE_ENTITLEMENT_ENFORCED,
-            ),
-            bridge = object : MobileEntitlementBridge {
-                override fun publish(context: Context, state: MobileEntitlementPublishedState): Boolean = runBlocking {
-                    AppPreferencesDataStore.batchEdit(context) {
-                        setBoolean(
-                            PrefConst.KEY_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED,
-                            state.automationAllowed,
-                        )
-                        setString(
-                            PrefConst.KEY_MOBILE_ENTITLEMENT_TOKEN,
-                            state.entitlementToken.orEmpty(),
-                        )
-                    }
-                    HookPreferenceMirror.publish(context)
-                }
-
-                override fun log(message: String, vararg args: Any?) {
-                    XLog.i(message, *args)
-                }
-            },
-        )
-    }
 
     private companion object {
         const val TELEMETRY_PREFS_NAME = "smscode_telemetry_prefs"
@@ -356,21 +287,6 @@ class SmsCodeApplication : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityStarted(activity: Activity) {
-                if (startedActivityCount == 0) {
-                    if (entitlementForegroundPrimed) {
-                        if (BuildConfig.ENABLE_MOBILE_ENTITLEMENT) {
-                            applicationScope.launch {
-                                runCatching { MobileEntitlementCoordinator.refresh(this@SmsCodeApplication) }.onFailure {
-                                    XLog.w("entitlement refresh failed: ${it.message}", it)
-                                }
-                            }
-                        }
-                    } else {
-                        // initialize() covers the first process start.
-                        entitlementForegroundPrimed = true
-                    }
-                }
-                startedActivityCount += 1
             }
             override fun onActivityResumed(activity: Activity) {
                 if (activity.javaClass.name == "com.pairip.licensecheck.LicenseActivity") {
@@ -382,9 +298,7 @@ class SmsCodeApplication : Application() {
                 }
             }
             override fun onActivityPaused(activity: Activity) {}
-            override fun onActivityStopped(activity: Activity) {
-                startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
-            }
+            override fun onActivityStopped(activity: Activity) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
         })

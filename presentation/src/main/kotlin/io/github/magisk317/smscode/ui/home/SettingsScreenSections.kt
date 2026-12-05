@@ -36,25 +36,6 @@ import io.github.magisk317.smscode.runtime.common.utils.BrowserUtils
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun SettingsEntitlementSection(state: SettingsBodyState) {
-    val context = state.context
-    val entitlementUiAvailable = state.entitlementUiAvailable
-    if (entitlementUiAvailable) {
-        StatusSettingsSection(
-            title = stringResource(id = R.string.mobile_entitlement_settings_title),
-            summary = stringResource(id = R.string.mobile_entitlement_settings_summary),
-        ) {
-            context.startActivity(
-                Intent().setClassName(
-                    context,
-                    "io.github.magisk317.smscode.entitlement.MobileEntitlementActivity",
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    }
-}
-
-@Composable
 internal fun SettingsGeneralSection(state: SettingsBodyState) {
     var expandGeneral by state.expandGeneral
     val accordionMode = state.accordionMode

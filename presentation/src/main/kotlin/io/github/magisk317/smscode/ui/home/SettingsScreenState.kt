@@ -12,7 +12,6 @@ import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -73,7 +72,6 @@ internal class SettingsBodyState(
     val snackbarHostState: AppSnackbarHostState,
     val markPrefsSaved: () -> Unit,
     val supportsAccessibilityAutoInput: Boolean,
-    val entitlementUiAvailable: Boolean,
     val onExit: () -> Unit,
     val allowsLogExport: Boolean,
     val autoInputDelay: androidx.compose.runtime.MutableState<String>,
@@ -130,15 +128,6 @@ internal fun rememberSettingsBodyState(
     onExit: () -> Unit,
 ): SettingsBodyState {
     val context = LocalContext.current
-    val entitlementUiAvailable = remember(context) {
-        context.packageManager.resolveActivity(
-            Intent().setClassName(
-                context,
-                "io.github.magisk317.smscode.entitlement.MobileEntitlementActivity",
-            ),
-            PackageManager.MATCH_DEFAULT_ONLY,
-        ) != null
-    }
     val activityOwner = context as? ComponentActivity
     val settingsViewModel = viewModel ?: if (activityOwner != null) {
         koinViewModel(viewModelStoreOwner = activityOwner)
@@ -574,7 +563,6 @@ internal fun rememberSettingsBodyState(
         snackbarHostState = snackbarHostState,
         markPrefsSaved = markPrefsSaved,
         supportsAccessibilityAutoInput = supportsAccessibilityAutoInput,
-        entitlementUiAvailable = entitlementUiAvailable,
         onExit = onExit,
         allowsLogExport = allowsLogExport,
         autoInputDelay = autoInputDelayState,

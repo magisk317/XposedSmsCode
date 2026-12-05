@@ -19,7 +19,7 @@ object XscBugleReadStateHost : MiuiBugleReadStateHost {
         HookRuntimeBridge.prefsAccess.isEnabled(context)
 
     override fun isMobileAutomationAllowed(context: Context): Boolean =
-        HookRuntimeBridge.prefsAccess.mobileAutomationAllowed(context)
+        true
 
     override fun isMarkAsReadEnabled(context: Context): Boolean =
         HookRuntimeBridge.prefsAccess.markAsReadEnabled(context)
