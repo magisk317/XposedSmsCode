@@ -68,9 +68,9 @@ variables:
   GIT_SUBMODULE_STRATEGY: recursive
   GIT_SUBMODULE_DEPTH: "0"
   MAGISK_ANDROID_SDKMANAGER_CHANNEL: "3"
-  MAGISK_ANDROID_COMPILE_SDK: "37.2"
-  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
-  MAGISK_ANDROID_SDK_PACKAGES: "platform-tools build-tools;37.0.0"
+  MAGISK_ANDROID_COMPILE_SDK: "38.0-beta1"
+  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta1"
+  MAGISK_ANDROID_SDK_PACKAGES: "platform-tools build-tools;38.0.0-rc1"
   MAGISK_GRADLE_ARGS: "--warning-mode all"
   MAGISK_ANDROID_RELEASE_PACKAGE_NAME: "com.github.tianma8023.xposed.smscode"
   MAGISK_ANDROID_RELEASE_PLAY_URL: "https://play.google.com/store/apps/details?id=com.github.tianma8023.xposed.smscode"

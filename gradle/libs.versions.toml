@@ -1,10 +1,10 @@
 [versions]
-compileSdk = "37.2"
+compileSdk = "38.0-beta1"
 minSdk = "28"
-targetSdk = "37"
+targetSdk = "38"
 java = "27"
 javaBytecode = "27"
-buildTools = "37.0.0"
+buildTools = "38.0.0-rc1"
 cmake = "4.1.2"
 ndk = "30.0.16248370"
 kotlin = "2.5.0"
@@ -68,7 +68,6 @@ markdown = "0.7.18"
 metrics-performance = "1.0.0"
 miuix-blur = "0.9.4"
 material-kolor = "5.0.1"
-mobile-entitlement = "0.4.0"
 versionCode = "140"
 versionName = "3.4.6"
 
@@ -154,7 +153,6 @@ miuixBlur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix-
 miuixPreference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
 materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
-mobile-entitlement-android = { module = "com.magisk317.mobile:entitlement-android", version.ref = "mobile-entitlement" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-logging-interceptor = { module = "com.squareup.okhttp3:logging-interceptor", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
