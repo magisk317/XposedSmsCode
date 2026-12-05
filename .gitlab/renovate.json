@@ -9,5 +9,8 @@
   ],
   "prConcurrentLimit": 1,
   "branchConcurrentLimit": 1,
-  "prHourlyLimit": 0
+  "prHourlyLimit": 0,
+  "ignoreDeps": [
+    "compileSdk"
+  ]
 }
