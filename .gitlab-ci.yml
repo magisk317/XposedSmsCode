@@ -556,6 +556,13 @@ sync:github:
   # `git push --tags` pushed every tag in the repository, so a safety net left
   # behind by a history rewrite would have gone public on the next release.
   extends: .magisk_github_sync
+  # GitLab beta pipelines may run without the protected GitHub mirror token.
+  # The Android build and quality gates remain authoritative; skip mirror sync
+  # instead of turning a green beta build red on a missing optional credential.
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push" && ($GITHUB_PAT || $GITHUB_RELEASE_TOKEN)'
+    - if: '$CI_COMMIT_TAG && ($GITHUB_PAT || $GITHUB_RELEASE_TOKEN)'
+    - when: never
   # Kept in the release stage because android:release:github needs the tag to be
   # on GitHub before it creates the release there.
   stage: release
