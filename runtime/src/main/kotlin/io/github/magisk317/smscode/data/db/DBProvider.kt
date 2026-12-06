@@ -34,7 +34,6 @@ import io.github.magisk317.smscode.runtime.common.utils.getBoundedValue
 import io.github.magisk317.smscode.runtime.common.utils.getIntInRangeValue
 import io.github.magisk317.smscode.runtime.common.utils.getNonNegativeIntValue
 import io.github.magisk317.smscode.runtime.common.utils.getNonNegativeLongValue
-import io.github.magisk317.smscode.runtime.common.utils.StorageUtils
 import io.github.magisk317.smscode.runtime.contract.record.SmsMsgCursorContract
 import io.github.magisk317.xposed.logging.XLog
 import java.util.Locale
@@ -47,7 +46,6 @@ class DBProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         val ctx = context ?: return false
         mDbManager = DBManager.get(ctx)
-        StorageUtils.repairExternalAppDataPermissions(ctx)
         providerAuthority = authority()
         uriMatcher = UriMatcher(UriMatcher.NO_MATCH).apply {
             addURI(providerAuthority, PATH_SMS_MSG, SMS_MSG_DIR)

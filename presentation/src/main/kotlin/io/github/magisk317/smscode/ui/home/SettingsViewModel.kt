@@ -29,7 +29,6 @@ import io.github.magisk317.smscode.runtime.RuntimeBackupSmsRecord
 import io.github.magisk317.smscode.runtime.bridge.UiBackupAccess
 import io.github.magisk317.smscode.runtime.bridge.UiStorageAccess
 import io.github.magisk317.xposed.logging.XLog
-import io.github.magisk317.smscode.runtime.common.utils.StorageUtils
 import io.github.magisk317.smscode.runtime.common.utils.StringUtils
 import io.github.magisk317.smscode.runtime.common.utils.BrowserUtils
 import io.github.magisk317.smscode.rule.model.SmsCodeMatchedRule
@@ -382,7 +381,6 @@ class SettingsViewModel(
     fun setInternalFilesWritable() {
         // Repair releases that widened Android/data/<package> and files/ to
         // 0777. Hook IPC now goes through the app-owned provider.
-        StorageUtils.repairExternalAppDataPermissions(getApplication())
         viewModelScope.launch {
             HookPreferenceMirror.publish(getApplication())
         }

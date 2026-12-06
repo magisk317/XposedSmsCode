@@ -155,7 +155,6 @@ class SmsCodeApplication : Application() {
             HookPreferenceMirror.publish(this@SmsCodeApplication)
             RuntimeDiagnosticsBridge.ensureInstalled()
             RuntimeLogStore.setEnabled(MagiskLogPolicy.current().verboseLogging)
-            StorageUtils.ensureExternalAppDataPermissions(this@SmsCodeApplication)
         }
     }
 
