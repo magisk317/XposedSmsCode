@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
                 AppTheme {
                     AppSurface(color = appColor(AppColorRole.Background)) {
                     LaunchedEffect(Unit) {
-                        viewModel.setInternalFilesWritable()
+                        viewModel.publishHookPreferences()
                     }
                     LaunchedEffect(intent) {
                         viewModel.handleArguments(intent.extras)

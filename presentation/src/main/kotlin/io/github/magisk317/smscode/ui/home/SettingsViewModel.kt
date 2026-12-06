@@ -378,9 +378,8 @@ class SettingsViewModel(
         )
     }
 
-    fun setInternalFilesWritable() {
-        // Repair releases that widened Android/data/<package> and files/ to
-        // 0777. Hook IPC now goes through the app-owned provider.
+    fun publishHookPreferences() {
+        // Publish hook preferences through the app-owned provider.
         viewModelScope.launch {
             HookPreferenceMirror.publish(getApplication())
         }

@@ -497,7 +497,7 @@ internal fun rememberSettingsBodyState(
             )
             HookPreferenceMirror.publish(context)
         }
-        settingsViewModel.setInternalFilesWritable()
+        settingsViewModel.publishHookPreferences()
         settingsDataLoaded = true
     }
 
