@@ -236,7 +236,7 @@ tasks.register<Exec>("verifyCiToolkitRef") {
 tasks.register("check") {
     group = "verification"
     description = "Run root project verification checks."
-    dependsOn(verifyModuleBoundaries, "verifyNoGlobalWarningMute", "verifyCiToolkitRef")
+    dependsOn(verifyModuleBoundaries, "verifyNoGlobalWarningMute", "verifyCiToolkitRef", ":presentation:check")
 }
 
 tasks.register<Delete>("clean") {

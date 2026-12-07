@@ -20,10 +20,7 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val uiModule = module {
-    viewModelOf(::AppConfigViewModel)
-    viewModelOf(::SettingsViewModel)
-    viewModelOf(::CloudBackupShellViewModel)
-    viewModelOf(::CodeRecordViewModel)
+    includes(uiViewModelKoinModule)
 
     single {
         val context = androidContext()

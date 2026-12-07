@@ -76,6 +76,7 @@ dependencies {
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockk)
+    testImplementation(libs.koin.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -182,5 +183,5 @@ val verifyNoRuntimeStorageImplLeak = tasks.register("verifyNoRuntimeStorageImplL
 }
 
 tasks.named("check").configure {
-    dependsOn(verifyNoRuntimeStorageImplLeak)
+    dependsOn(verifyNoRuntimeStorageImplLeak, "testGithubDebugUnitTest")
 }

@@ -93,6 +93,7 @@ tasks.named("preBuild") {
     dependsOn(syncSmsCodeRulesAssets, verifySmsCodeRulesIndex)
 }
 
+
 tasks.named("check") {
     dependsOn(verifySmsCodeRulesIndex)
 }
