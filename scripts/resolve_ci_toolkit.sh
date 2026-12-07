@@ -12,7 +12,7 @@ TOOLKIT_PARENT="$(dirname "$TOOLKIT_DIR_RAW")"
 TOOLKIT_PARENT="$(cd "$TOOLKIT_PARENT" && pwd)"
 TOOLKIT_DIR="${TOOLKIT_PARENT}/$(basename "$TOOLKIT_DIR_RAW")"
 TOOLKIT_REPOSITORY="${MAGISK_CI_TOOLKIT_REPOSITORY:-https://gitlab.com/magisk3171/shared/magisk-ci-toolkit.git}"
-TOOLKIT_REF="${MAGISK_CI_TOOLKIT_REF:-1e584927888dc36a740d71e4b9b236bdf2814824}"
+TOOLKIT_REF="${MAGISK_CI_TOOLKIT_REF:-81040267fbc628acd5debdb086dad93c1b891dd6}"
 TOOLKIT_OWNER_MARKER=.magisk-ci-toolkit-owned
 [[ "$TOOLKIT_DIR" != / && "$TOOLKIT_DIR" != "$ROOT_DIR" ]] || {
   echo "refusing unsafe toolkit directory: $TOOLKIT_DIR" >&2
