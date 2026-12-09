@@ -164,10 +164,8 @@ android:test:
       when: never
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
     - when: never
-  # Prioritize build so compilation fails fast and releases/APKs are produced
-  # first; detekt and tests run automatically after build and do not depend on
-  # delivery or manual release actions.
-  needs: []
+  # Keep the declared build -> release -> quality stage barrier. Quality jobs
+  # must not use needs: [] or a build-only need, which would bypass release.
   script:
     - |
       set -euo pipefail
@@ -261,7 +259,6 @@ android:ci-script-tests:
     - .magisk_android_base
     - .xposed_android_rules
   stage: quality
-  needs: []
   cache: []
   tags:
     - $XPOSED_TEST_RUNNER_TAG
@@ -287,10 +284,8 @@ android:detekt:
   tags:
     - $XPOSED_TEST_RUNNER_TAG
   allow_failure: true
-  # Prioritize build so compilation fails fast and releases/APKs are produced
-  # first; detekt and tests run automatically after build and do not depend on
-  # delivery or manual release actions.
-  needs: []
+  # Keep the declared build -> release -> quality stage barrier. Quality jobs
+  # must not use needs: [] or a build-only need, which would bypass release.
   artifacts:
     name: "XposedSmsCode-detekt-$CI_COMMIT_REF_SLUG"
     when: always
@@ -310,7 +305,6 @@ security:gitleaks:
   # work, which is how it ended up on a dead runner; pin it to arm64.
   tags:
     - $XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG
-  needs: []
   script:
     - gitleaks detect --source . --redact --no-banner
 
