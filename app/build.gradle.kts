@@ -67,6 +67,17 @@ android {
         compose = true
     }
 
+    // Google Play has not opened Android 38 (still beta) for production uploads yet:
+    // a targetSdk 38 bundle is rejected with "SDK version used by APK is too high".
+    // The github distribution can keep the catalog targetSdk (38); only the Play
+    // flavor is pinned to the last store-accepted level. compileSdk stays on the
+    // stable 37.2 platform so AGP does not stamp android:testOnly into the AAB.
+    productFlavors {
+        named("play") {
+            targetSdk = 37
+        }
+    }
+
     sourceSets {
         getByName("main") {
             assets.directories.add(generatedSmsCodeRulesAssetsDir.get().asFile.absolutePath)

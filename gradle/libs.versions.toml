@@ -1,5 +1,5 @@
 [versions]
-compileSdk = "DEV"
+compileSdk = "37.2"
 minSdk = "28"
 targetSdk = "38"
 java = "27"
