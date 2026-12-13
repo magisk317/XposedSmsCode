@@ -1,29 +1,29 @@
 include:
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/android.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/android-release.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/telegram.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/renovate.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/cancel-mr-pipelines.yml
   # Utility-job anchor (alpine, pinned): the GitHub mirror and the README-badge
   # job extend it instead of pinning their own image.
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/utility.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/github-sync.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+    ref: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
     file: /.gitlab/ci/readme-badges.yml
 
 workflow:
@@ -49,7 +49,7 @@ stages:
 
 variables:
   MAGISK_CI_TOOLKIT_REPOSITORY: "https://gitlab.com/magisk3171/shared/magisk-ci-toolkit.git"
-  MAGISK_CI_TOOLKIT_REF: "2a72f50cba87bbd758cf86dbab76c4ed8656b671"
+  MAGISK_CI_TOOLKIT_REF: "bcad32ca3b0237fb953725eb3c4004ce26c640c4"
   MAGISK_CANCEL_OLDER_MR_PIPELINES: "true"
   # All Android jobs (test/detekt/build/bundle/publish) read this tag, which
   # both the arm64 and the Debian ct101 amd64 group runners carry. GitLab
@@ -68,8 +68,8 @@ variables:
   GIT_SUBMODULE_STRATEGY: recursive
   GIT_SUBMODULE_DEPTH: "0"
   MAGISK_ANDROID_SDKMANAGER_CHANNEL: "3"
-  MAGISK_ANDROID_COMPILE_SDK: "37.2"
-  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
+  MAGISK_ANDROID_COMPILE_SDK: "DEV"
+  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta1"
   MAGISK_ANDROID_SDK_PACKAGES: "platform-tools build-tools;38.0.0-rc1"
   MAGISK_GRADLE_ARGS: "--warning-mode all"
   MAGISK_ANDROID_RELEASE_PACKAGE_NAME: "com.github.tianma8023.xposed.smscode"
@@ -363,6 +363,8 @@ android:release:aab:
     - when: never
   variables:
     MAGISK_ANDROID_RELEASE_AAB_TASKS: ":app:bundlePlayRelease"
+    MAGISK_ANDROID_COMPILE_SDK: "37.2"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
     MAGISK_PLAY_TRACK_OVERRIDE: "production"
   needs:
     - job: android:release:guard
@@ -421,6 +423,10 @@ android:ci:aab:
     # Play tracks require a signed, non-debuggable AAB, so this internal diagnostic
     # artifact deliberately uses bundlePlayRelease while keeping the CI log channel.
     MAGISK_IS_CI_BUILD: "true"
+    # The Play bundle must land on a stable platform: the DEV preview alias
+    # set globally only serves the github channel.
+    MAGISK_ANDROID_COMPILE_SDK: "37.2"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
   script:
     - |
       set -euo pipefail

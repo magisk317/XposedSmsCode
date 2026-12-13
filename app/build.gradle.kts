@@ -67,11 +67,18 @@ android {
         compose = true
     }
 
-    // Both channels ship the catalog targetSdk (38). Play and github differ only
-    // in the SDK they are compiled against, and that is a build-channel decision,
-    // not a flavor one: CI passes -PcompileSdk=DEV for the github jobs and leaves
-    // the catalog's stable 37.2 for the Play bundle, so AGP never stamps
-    // android:testOnly into the artifact that goes to the store.
+    // Play and github differ in two store-facing SDK decisions. CI passes
+    // -PcompileSdk=DEV for the github jobs and leaves the stable 37.2 platform
+    // for the Play bundle, so AGP never stamps android:testOnly into the artifact
+    // that goes to the store. The Play artifact also has to declare an SDK level
+    // Google Play accepts: Play has not opened Android 38 yet and rejects a
+    // targetSdk 38 bundle with "SDK version used by APK is too high", so only the
+    // play flavor is pinned while github keeps the catalog level (38).
+    productFlavors {
+        named("play") {
+            targetSdk = 37
+        }
+    }
 
     sourceSets {
         getByName("main") {
