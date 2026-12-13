@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/resolve-ci-toolkit
         with:
-          ref: 6869ada392bfd1954cc93f6b879b7bf63ec8ae99
+          ref: 2a72f50cba87bbd758cf86dbab76c4ed8656b671
       - name: Setup Android CI
         uses: ./.magisk-ci-toolkit/.github/actions/setup-android-ci
         with:
@@ -161,7 +161,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/resolve-ci-toolkit
         with:
-          ref: 6869ada392bfd1954cc93f6b879b7bf63ec8ae99
+          ref: 2a72f50cba87bbd758cf86dbab76c4ed8656b671
       - name: Setup Android CI
         uses: ./.magisk-ci-toolkit/.github/actions/setup-android-ci
         with:
