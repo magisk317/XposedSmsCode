@@ -67,16 +67,11 @@ android {
         compose = true
     }
 
-    // Google Play has not opened Android 38 (still beta) for production uploads yet:
-    // a targetSdk 38 bundle is rejected with "SDK version used by APK is too high".
-    // The github distribution can keep the catalog targetSdk (38); only the Play
-    // flavor is pinned to the last store-accepted level. compileSdk stays on the
-    // stable 37.2 platform so AGP does not stamp android:testOnly into the AAB.
-    productFlavors {
-        named("play") {
-            targetSdk = 37
-        }
-    }
+    // Both channels ship the catalog targetSdk (38). Play and github differ only
+    // in the SDK they are compiled against, and that is a build-channel decision,
+    // not a flavor one: CI passes -PcompileSdk=DEV for the github jobs and leaves
+    // the catalog's stable 37.2 for the Play bundle, so AGP never stamps
+    // android:testOnly into the artifact that goes to the store.
 
     sourceSets {
         getByName("main") {

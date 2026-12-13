@@ -223,6 +223,7 @@ android:build:
       :app:assembleGithubDebug
       -PbuildSplits
       -PminifyDebug
+      -PcompileSdk=DEV
     # Bind artifact versionCode to the shared allocator: the pipeline iid used to
     # play this role, but Play's own scale runs ahead of it and Google Play compares
     # versionCode, not versionName. The template appends the allocated
@@ -332,7 +333,7 @@ android:release:apk:
     MAGISK_ANDROID_RELEASE_APK_BUILD_TYPES: "release debug"
     MAGISK_ANDROID_RELEASE_MAX_APK_BYTES: "52428800"
     MAGISK_ANDROID_RELEASE_ALLOW_NON_DEBUGGABLE_DEBUG: "true"
-    MAGISK_ANDROID_RELEASE_GRADLE_EXTRA_ARGS: "-PbuildSplits -PminifyDebug"
+    MAGISK_ANDROID_RELEASE_GRADLE_EXTRA_ARGS: "-PbuildSplits -PminifyDebug -PcompileSdk=DEV"
   resource_group: xposed-android-release-apk
   # Release chain pinned to the arm64 runner (2026-11-17): the amd64 runner is
   # the release bottleneck.
