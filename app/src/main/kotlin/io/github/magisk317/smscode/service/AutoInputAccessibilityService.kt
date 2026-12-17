@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import io.github.magisk317.smscode.runtime.verification.AutoInputAccessibilityNodeHelper
 import io.github.magisk317.smscode.runtime.verification.AutoInputExecutionOrchestrator
+import io.github.magisk317.smscode.runtime.verification.HomeWindowPackages
 import io.github.magisk317.xposed.runtime.contract.autoinput.AutoInputFallbackPolicy
 import io.github.magisk317.smscode.runtime.verification.AutoInputAccessibilityNodeHelper.Result as AutoInputResult
 import io.github.magisk317.smscode.runtime.verification.AutoInputAccessibilityRequestHandler
@@ -183,9 +184,15 @@ class AutoInputAccessibilityService : AccessibilityService() {
     ): AutoInputResult {
         // Shared window-settle retries: same policy xinyi applies, so a slowly settling
         // target window does not fail the whole auto-input on the first attempt.
+        val homePackages = HomeWindowPackages.resolve(this)
         return autoInputOrchestrator.execute(
             perform = { _ ->
-                AutoInputAccessibilityNodeHelper.performAutoInput(rootInActiveWindow, code, autoEnter)
+                AutoInputAccessibilityNodeHelper.performAutoInput(
+                    root = rootInActiveWindow,
+                    code = code,
+                    autoEnter = autoEnter,
+                    homePackages = homePackages,
+                )
             },
             shouldRetry = { result ->
                 AutoInputFallbackPolicy.shouldRetryAccessibilityResult(
@@ -193,6 +200,7 @@ class AutoInputAccessibilityService : AccessibilityService() {
                     reason = result.reason,
                     windowPackage = result.windowPackage,
                     modulePackage = packageName,
+                    homePackages = homePackages,
                 )
             },
         )
