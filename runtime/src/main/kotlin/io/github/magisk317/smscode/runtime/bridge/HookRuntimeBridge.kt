@@ -80,6 +80,7 @@ interface HookContentProviderAccess {
     fun smsMsgContentUri(context: Context): Uri
     fun appInfoContentUri(context: Context): Uri
     fun autoInputEventContentUri(context: Context): Uri
+    fun blacklistHitContentUri(context: Context): Uri
     fun authority(context: Context): String
     fun querySmsMsgByFingerprint(
         context: Context,

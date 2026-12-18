@@ -35,6 +35,7 @@ import io.github.magisk317.smscode.runtime.common.utils.getIntInRangeValue
 import io.github.magisk317.smscode.runtime.common.utils.getNonNegativeIntValue
 import io.github.magisk317.smscode.runtime.common.utils.getNonNegativeLongValue
 import io.github.magisk317.smscode.runtime.contract.record.SmsMsgCursorContract
+import io.github.magisk317.smscode.db.entity.SmsBlacklistHit
 import io.github.magisk317.xposed.logging.XLog
 import java.util.Locale
 
@@ -55,6 +56,7 @@ class DBProvider : ContentProvider() {
             addURI(providerAuthority, PATH_APP_INFO, APP_INFO_DIR)
             addURI(providerAuthority, "$PATH_APP_INFO/*", APP_INFO_ITEM)
             addURI(providerAuthority, PATH_AUTO_INPUT_EVENT, AUTO_INPUT_EVENT_DIR)
+            addURI(providerAuthority, PATH_SMS_BLACKLIST_HIT, SMS_BLACKLIST_HIT_DIR)
         }
         return true
     }
@@ -107,6 +109,11 @@ class DBProvider : ContentProvider() {
 
             AUTO_INPUT_EVENT_DIR -> {
                 InsertOutcome(id = addAutoInputEvent(values), inserted = true)
+            }
+
+            SMS_BLACKLIST_HIT_DIR -> {
+                val id = addSmsBlacklistHit(values) ?: return null
+                InsertOutcome(id = id, inserted = true)
             }
 
             else -> throw IllegalArgumentException("Unsupported URI: $uri")
@@ -643,6 +650,55 @@ class DBProvider : ContentProvider() {
         }
     }
 
+    /**
+     * Persists one blacklist enforcement hit reported by a hook process.
+     *
+     * The enable gate and the retention limit are read here, in the app process
+     * and from module prefs, exactly like the code-record trim; hook code never
+     * reads them. A disabled gate reports "not inserted" so the caller's
+     * fire-and-forget path stays silent. Field caps defend the table against
+     * oversized payloads from a compromised scope process.
+     */
+    private fun addSmsBlacklistHit(values: ContentValues?): Long? {
+        val ctx = context ?: return null
+        val eventId = values?.getAsString("event_id")?.takeIf { it.isNotBlank() }?.take(MAX_EVENT_ID_LENGTH) ?: return null
+        val source = values.getAsString("source")?.takeIf { it.isNotBlank() }?.take(MAX_SOURCE_LENGTH) ?: return null
+        val enabled = runBlocking {
+            AppPreferencesDataStore.getBoolean(
+                ctx,
+                PrefConst.KEY_ENABLE_SMS_BLACKLIST_HIT_RECORDS,
+                true,
+            )
+        }
+        if (!enabled) return null
+        val limit = runBlocking {
+            AppPreferencesDataStore.getString(
+                ctx,
+                PrefConst.KEY_HISTORY_LIMIT_SMS_BLACKLIST_HIT,
+                PrefConst.SMS_BLACKLIST_HIT_HISTORY_LIMIT_DEFAULT,
+            )
+        }.toIntOrNull() ?: PrefConst.SMS_BLACKLIST_HIT_HISTORY_LIMIT_DEFAULT.toInt()
+        val id = db.addSmsBlacklistHit(
+            SmsBlacklistHit(
+                eventId = eventId,
+                source = source,
+                sender = values.getAsString("sender")?.take(MAX_SENDER_LENGTH),
+                body = values.getAsString("body")?.take(MAX_BODY_LENGTH),
+                smsDate = values.getAsLong("sms_date") ?: 0L,
+                matchType = values.getAsString("match_type")?.take(MAX_MATCH_TYPE_LENGTH),
+                pattern = values.getAsString("pattern")?.take(MAX_PATTERN_LENGTH),
+                actionDelete = values.getAsBoolean("action_delete") ?: false,
+                actionBlock = values.getAsBoolean("action_block") ?: false,
+                blockReason = values.getAsString("block_reason")?.take(MAX_BLOCK_REASON_LENGTH),
+                createdAt = values.getAsLong("created_at") ?: System.currentTimeMillis(),
+            ),
+        )
+        if (limit > 0) {
+            db.trimSmsBlacklistHits(limit)
+        }
+        return id
+    }
+
     private fun trimOldRecordsIfNeeded(ctx: Context, smsMsg: SmsMsg) {
         val channel = channelOf(smsMsg)
         val limit = runBlocking {
@@ -680,6 +736,7 @@ class DBProvider : ContentProvider() {
         private const val PATH_SMS_CODE_RULE = "sms_code_rule"
         private const val PATH_APP_INFO = "app_info"
         private const val PATH_AUTO_INPUT_EVENT = "auto_input_event"
+        private const val PATH_SMS_BLACKLIST_HIT = "sms_blacklist_hit"
         private const val KEY_DEDUPLICATE = "deduplicate"
         const val QUERY_DUPLICATE = "duplicate"
         private const val SMS_MSG_DIR = 0
@@ -689,6 +746,7 @@ class DBProvider : ContentProvider() {
         private const val APP_INFO_DIR = 4
         private const val APP_INFO_ITEM = 5
         private const val AUTO_INPUT_EVENT_DIR = 6
+        private const val SMS_BLACKLIST_HIT_DIR = 7
         private const val MAX_SENDER_LENGTH = 128
         private const val MAX_BODY_LENGTH = 4096
         private const val MAX_COMPANY_LENGTH = 128
@@ -697,6 +755,11 @@ class DBProvider : ContentProvider() {
         private const val MAX_CHANNEL_ID_LENGTH = 255
         private const val MAX_FORWARD_TARGET_LENGTH = 512
         private const val MAX_LABEL_LENGTH = 256
+        private const val MAX_EVENT_ID_LENGTH = 256
+        private const val MAX_SOURCE_LENGTH = 64
+        private const val MAX_MATCH_TYPE_LENGTH = 64
+        private const val MAX_PATTERN_LENGTH = 512
+        private const val MAX_BLOCK_REASON_LENGTH = 128
                 private const val MAX_RUNTIME_GATE_ENTRIES = 4096
 
         internal val SMS_MSG_COLUMNS = SmsMsgCursorContract.defaultColumns.toSet() + "id"
@@ -729,6 +792,9 @@ class DBProvider : ContentProvider() {
 
         fun autoInputEventContentUri(@Suppress("UNUSED_PARAMETER") context: Context): Uri =
             "content://${authority()}/$PATH_AUTO_INPUT_EVENT".toUri()
+
+        fun blacklistHitContentUri(@Suppress("UNUSED_PARAMETER") context: Context): Uri =
+            "content://${authority()}/$PATH_SMS_BLACKLIST_HIT".toUri()
 
         fun claimRuntimeGate(
             context: Context,

@@ -39,6 +39,9 @@ object PrefConst {
     const val KEY_SMS_BLACKLIST_CONTENT = "pref_sms_blacklist_content"
     const val KEY_SMS_BLACKLIST_ACTION_DELETE = "pref_sms_blacklist_action_delete"
     const val KEY_SMS_BLACKLIST_ACTION_BLOCK = "pref_sms_blacklist_action_block"
+    const val KEY_ENABLE_SMS_BLACKLIST_HIT_RECORDS = "pref_enable_sms_blacklist_hit_records"
+    const val KEY_HISTORY_LIMIT_SMS_BLACKLIST_HIT = "pref_history_limit_sms_blacklist_hit"
+    const val SMS_BLACKLIST_HIT_HISTORY_LIMIT_DEFAULT = "200"
 
     // Code Notification
     const val KEY_SHOW_CODE_NOTIFICATION = "pref_show_code_notification"
