@@ -69,7 +69,7 @@ variables:
   GIT_SUBMODULE_DEPTH: "0"
   MAGISK_ANDROID_SDKMANAGER_CHANNEL: "3"
   MAGISK_ANDROID_COMPILE_SDK: "DEV"
-  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta1"
+  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
   MAGISK_ANDROID_SDK_PACKAGES: "platform-tools build-tools;38.0.0-rc1"
   MAGISK_GRADLE_ARGS: "--warning-mode all"
   MAGISK_ANDROID_RELEASE_PACKAGE_NAME: "com.github.tianma8023.xposed.smscode"
@@ -222,7 +222,7 @@ android:build:
     # The github channel compiles against the DEV preview platform; staging has to
     # know that, otherwise it strips the platform the build is about to ask for.
     MAGISK_ANDROID_COMPILE_SDK: "DEV"
-    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta1"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
     MAGISK_ANDROID_BUILD_TASKS: >-
       :app:assembleGithubDebug
       -PbuildSplits
@@ -339,7 +339,7 @@ android:release:apk:
     MAGISK_ANDROID_RELEASE_ALLOW_NON_DEBUGGABLE_DEBUG: "true"
     MAGISK_ANDROID_RELEASE_GRADLE_EXTRA_ARGS: "-PbuildSplits -PminifyDebug -PcompileSdk=DEV"
     MAGISK_ANDROID_COMPILE_SDK: "DEV"
-    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta1"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
   resource_group: xposed-android-release-apk
   # Release chain pinned to the arm64 runner (2026-11-17): the amd64 runner is
   # the release bottleneck.
