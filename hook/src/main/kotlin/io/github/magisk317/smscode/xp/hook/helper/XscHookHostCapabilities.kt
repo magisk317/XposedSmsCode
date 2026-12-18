@@ -8,6 +8,7 @@ import io.github.magisk317.xposed.capability.helper.ProcessContextResolver
 import io.github.magisk317.smscode.common.utils.HookPrefsReader
 import io.github.magisk317.smscode.xposed.hook.telephony.SmsHookRuntimeSession
 import io.github.magisk317.smscode.runtime.common.utils.StringUtils
+import io.github.magisk317.xposed.runtime.HookHeartbeatDispatcher
 import io.github.magisk317.xposed.runtime.contract.logging.LogRoute
 import io.github.magisk317.smscode.xposed.hook.telephony.SmsHookCapabilities
 
@@ -28,14 +29,17 @@ internal object XscHookHostCapabilities : SmsHookCapabilities {
             onProcessInit(pluginContext)
         },
         heartbeatRecorder = { _, phoneContext, packageName, source ->
-            HookRuntimeBridge.contentProviderAccess.recordHookHeartbeat(
-                context = ProcessContextResolver.resolveForPackage(packageName, phoneContext) ?: phoneContext,
-                packageName = packageName,
-                processName = phoneContext.applicationInfo?.processName ?: packageName,
-                source = source,
-                verboseLogging = HookRuntimeBridge.prefsAccess.isVerboseLogMode(phoneContext),
-                route = LogRoute.SMS_HOOK.id,
-            )
+            val processName = phoneContext.applicationInfo?.processName ?: packageName
+            HookHeartbeatDispatcher.dispatch(key = "$packageName/$processName") {
+                HookRuntimeBridge.contentProviderAccess.recordHookHeartbeat(
+                    context = ProcessContextResolver.resolveForPackage(packageName, phoneContext) ?: phoneContext,
+                    packageName = packageName,
+                    processName = processName,
+                    source = source,
+                    verboseLogging = HookRuntimeBridge.prefsAccess.isVerboseLogMode(phoneContext),
+                    route = LogRoute.SMS_HOOK.id,
+                )
+            }
         },
     )
     override fun isVerboseLogMode(context: Context): Boolean =
@@ -59,14 +63,16 @@ internal object XscHookHostCapabilities : SmsHookCapabilities {
         source: String,
         verboseLogging: Boolean,
     ) {
-        val processContext = ProcessContextResolver.resolveForPackage(packageName, context) ?: context
-        HookRuntimeBridge.contentProviderAccess.recordHookHeartbeat(
-            context = processContext,
-            packageName = packageName,
-            processName = processName,
-            source = source,
-            verboseLogging = verboseLogging,
-            route = LogRoute.SMS_HOOK.id,
-        )
+        HookHeartbeatDispatcher.dispatch(key = "$packageName/$processName") {
+            val processContext = ProcessContextResolver.resolveForPackage(packageName, context) ?: context
+            HookRuntimeBridge.contentProviderAccess.recordHookHeartbeat(
+                context = processContext,
+                packageName = packageName,
+                processName = processName,
+                source = source,
+                verboseLogging = verboseLogging,
+                route = LogRoute.SMS_HOOK.id,
+            )
+        }
     }
 }
