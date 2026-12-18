@@ -6,6 +6,7 @@ import io.github.magisk317.smscode.common.utils.HookPrefsReader
 import io.github.magisk317.smscode.common.utils.SmsBlacklistUtils
 import io.github.magisk317.smscode.common.utils.SmsCodeUtils
 import io.github.magisk317.smscode.data.db.entity.SmsMsg
+import io.github.magisk317.smscode.verification.BlacklistMatchResult
 import io.github.magisk317.smscode.runtime.verification.SmsBlockEvaluator as SharedSmsBlockEvaluator
 
 object SmsBlockEvaluator {
@@ -16,6 +17,8 @@ object SmsBlockEvaluator {
         val smsMsg: SmsMsg?,
         val blockReason: String?,
         val blacklistDeleteOnly: Boolean,
+        /** Match detail for the hit recorder; the shared evaluator always fills it. */
+        val blacklistResult: BlacklistMatchResult,
     )
 
     private val delegate = SharedSmsBlockEvaluator(
@@ -43,6 +46,7 @@ object SmsBlockEvaluator {
             smsMsg = result.smsMsg?.raw,
             blockReason = result.blockReasonWireValue,
             blacklistDeleteOnly = result.blacklistDeleteOnly,
+            blacklistResult = result.blacklistResult,
         )
     }
 

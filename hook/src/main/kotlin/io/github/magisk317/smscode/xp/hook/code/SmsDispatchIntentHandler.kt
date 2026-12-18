@@ -8,6 +8,8 @@ import io.github.magisk317.smscode.data.db.entity.SmsMsg
 import io.github.magisk317.smscode.xp.helper.ModuleConflictArbiter
 import io.github.magisk317.smscode.xp.helper.SmsCodeConflictNoticeHelper
 import io.github.magisk317.smscode.verification.DispatchGateDecision
+import io.github.magisk317.smscode.runtime.verification.SmsHandlerDispatchDecision
+import io.github.magisk317.smscode.verification.BlacklistMatchResult
 import io.github.magisk317.smscode.runtime.verification.SmsDispatchIntentProcessor as SharedSmsDispatchIntentProcessor
 import io.github.magisk317.smscode.runtime.verification.SmsDispatchIntentHandler as SharedSmsDispatchIntentHandler
 import io.github.magisk317.smscode.runtime.verification.defaultGateDecision
@@ -35,6 +37,19 @@ internal class SmsDispatchIntentHandler(
         },
     private val suppressionLogger: (String) -> Unit = {},
     private val blacklistDeleteScheduler: (Context, Context, SmsMsg) -> Unit = { _, _, _ -> },
+    private val blacklistHitRecorder: (Context, Context, VerificationSmsMsg?, BlacklistMatchResult, SmsHandlerDispatchDecision.Decision, String) -> Unit =
+        { pluginContext, _, smsMsg, blacklistResult, decision, eventId ->
+            SmsBlacklistHitRecorder.record(
+                pluginContext = pluginContext,
+                sender = smsMsg?.raw?.sender,
+                body = smsMsg?.raw?.body,
+                smsDate = smsMsg?.raw?.date ?: 0L,
+                blacklistResult = blacklistResult,
+                blockReason = decision.blockReason?.wireValue,
+                eventId = eventId,
+                source = "dispatch_intent",
+            )
+        },
     private val inboundBlocker: (Any, Any, String, String) -> Unit = { _, _, _, _ -> },
     private val gateEvaluator: (Boolean, Boolean) -> DispatchGateDecision = ::defaultGateDecision,
 ) {
@@ -56,6 +71,7 @@ internal class SmsDispatchIntentHandler(
         blacklistDeleteScheduler = { pluginContext, phoneContext, smsMsg ->
             blacklistDeleteScheduler(pluginContext, phoneContext, smsMsg.raw)
         },
+        blacklistHitRecorder = blacklistHitRecorder,
         inboundBlocker = inboundBlocker,
         gateEvaluator = gateEvaluator,
     )

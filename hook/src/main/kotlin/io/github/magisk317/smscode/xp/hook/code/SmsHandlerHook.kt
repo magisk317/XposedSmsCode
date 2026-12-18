@@ -661,6 +661,14 @@ class SmsHandlerHook : BaseHook() {
             return
         }
         val evaluation = SmsBlockEvaluator.evaluate(pluginContext, intent, eventId, "dispatch_chain") ?: return
+        SmsBlacklistHitRecorder.record(
+            pluginContext = pluginContext,
+            smsMsg = evaluation.smsMsg,
+            blacklistResult = evaluation.blacklistResult,
+            blockReason = evaluation.blockReason,
+            eventId = eventId,
+            source = "dispatch_chain",
+        )
         if (evaluation.blacklistDeleteOnly && evaluation.smsMsg != null) {
             scheduleBlacklistDelete(pluginContext, phoneContext, evaluation.smsMsg)
         }
