@@ -9,10 +9,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.TypeConverters
 import io.github.magisk317.smscode.data.db.dao.AppInfoDao
 import io.github.magisk317.smscode.db.dao.AutoInputEventDao
+import io.github.magisk317.smscode.db.dao.SmsBlacklistHitDao
 import io.github.magisk317.smscode.db.dao.SmsCodeRuleDao
 import io.github.magisk317.smscode.data.db.dao.SmsMsgDao
 import io.github.magisk317.smscode.data.db.entity.AppInfo
 import io.github.magisk317.smscode.db.entity.AutoInputEvent
+import io.github.magisk317.smscode.db.entity.SmsBlacklistHit
 import io.github.magisk317.smscode.db.entity.SmsCodeRule
 import io.github.magisk317.smscode.data.db.entity.SmsMsg
 import io.github.magisk317.xposed.logging.XLog
@@ -22,13 +24,15 @@ import io.github.magisk317.xposed.logging.XLog
     SmsMsg::class,
     AppInfo::class,
     AutoInputEvent::class,
-], version = 25, exportSchema = true)
+    SmsBlacklistHit::class,
+], version = 26, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun smsCodeRuleDao(): SmsCodeRuleDao
     abstract fun smsMsgDao(): SmsMsgDao
     abstract fun appInfoDao(): AppInfoDao
     abstract fun autoInputEventDao(): AutoInputEventDao
+    abstract fun smsBlacklistHitDao(): SmsBlacklistHitDao
 
     companion object {
         private const val DATABASE_NAME = "xsmscode_room.db"
@@ -523,6 +527,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Blacklist enforcement hit log. The schema deliberately mirrors the
+        // shared smscode-core SmsBlacklistHit entity and the table xinyi-relay
+        // already shipped, so both hosts share one audit-table identity.
+        private val MIGRATION_25_26 = object : androidx.room.migration.Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sms_blacklist_hit` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`event_id` TEXT NOT NULL, `source` TEXT NOT NULL, `sender` TEXT, `body` TEXT, " +
+                        "`sms_date` INTEGER NOT NULL DEFAULT 0, `match_type` TEXT, `pattern` TEXT, " +
+                        "`action_delete` INTEGER NOT NULL DEFAULT 0, `action_block` INTEGER NOT NULL DEFAULT 0, " +
+                        "`block_reason` TEXT, `created_at` INTEGER NOT NULL DEFAULT 0)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_sms_blacklist_hit_created_at` " +
+                        "ON `sms_blacklist_hit` (`created_at`)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_sms_blacklist_hit_event_source` " +
+                        "ON `sms_blacklist_hit` (`event_id`, `source`)",
+                )
+            }
+        }
+
         private val MIGRATION_23_24 = object : androidx.room.migration.Migration(23, 24) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 // FKs are enforced during Room migrations; defer checks to commit.
@@ -782,6 +810,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_22_23,
                     MIGRATION_23_24,
                     MIGRATION_24_25,
+                    MIGRATION_25_26,
                 )
                 .enableMultiInstanceInvalidation()
                 .build().also { instance = it }
