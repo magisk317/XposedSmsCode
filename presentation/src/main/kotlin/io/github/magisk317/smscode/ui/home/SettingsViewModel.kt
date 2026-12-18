@@ -58,6 +58,7 @@ sealed class SettingsEvent {
         val matchedRuleLabel: String? = null,
     ) : SettingsEvent()
     data object NavigateToRules : SettingsEvent()
+    data object NavigateToBlacklistHits : SettingsEvent()
     data object NavigateToRecords : SettingsEvent()
     data object NavigateToSettings : SettingsEvent()
     data object StartPlayUpdate : SettingsEvent()
@@ -277,6 +278,12 @@ class SettingsViewModel(
     fun openSmsCodeRules() {
         viewModelScope.launch {
             _eventsFlow.tryEmit(SettingsEvent.NavigateToRules)
+        }
+    }
+
+    fun openBlacklistHits() {
+        viewModelScope.launch {
+            _eventsFlow.tryEmit(SettingsEvent.NavigateToBlacklistHits)
         }
     }
 

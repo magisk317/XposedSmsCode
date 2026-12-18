@@ -5,6 +5,10 @@ import android.net.Uri
 import io.github.magisk317.xposed.logging.XLog
 import io.github.magisk317.smscode.data.db.DBManager
 import io.github.magisk317.smscode.data.db.entity.SmsMsg
+import io.github.magisk317.smscode.db.entity.SmsBlacklistHit
+import io.github.magisk317.smscode.runtime.contract.record.SmsBlacklistHitRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.magisk317.smscode.runtime.bridge.UiCodeRecordAccess
 import io.github.magisk317.smscode.runtime.contract.record.SmsMsgRecordData
 import io.github.magisk317.smscode.runtime.common.utils.JsonUtils
@@ -72,6 +76,37 @@ object RuntimeCodeRecordFacade : UiCodeRecordAccess {
                 ),
             )
             throw it
+        }
+    }
+
+    override fun blacklistHitsFlow(context: Context, limit: Int): Flow<List<SmsBlacklistHitRecord>> {
+        return DBManager.get(context).observeSmsBlacklistHits(limit).map { hits -> hits.toList() }
+    }
+
+    override fun listBlacklistHits(context: Context, limit: Int): List<SmsBlacklistHitRecord> {
+        return DBManager.get(context).getSmsBlacklistHits(limit)
+    }
+
+    override suspend fun removeBlacklistHits(context: Context, ids: List<Long>) {
+        withContext(Dispatchers.IO) {
+            DBManager.get(context).removeSmsBlacklistHits(ids)
+        }
+    }
+
+    override suspend fun clearBlacklistHits(context: Context) {
+        withContext(Dispatchers.IO) {
+            DBManager.get(context).clearSmsBlacklistHits()
+        }
+    }
+
+    /**
+     * Re-inserts rows deleted through the hit screen (undo). Keeping the id is
+     * deliberate: the unique (event_id, source) index plus REPLACE restores the
+     * exact row instead of leaving the deleted one to the next trim pass.
+     */
+    override suspend fun restoreBlacklistHits(context: Context, hits: List<SmsBlacklistHitRecord>) {
+        withContext(Dispatchers.IO) {
+            DBManager.get(context).addSmsBlacklistHits(hits.map { it.toEntity() })
         }
     }
 
@@ -143,6 +178,21 @@ object RuntimeCodeRecordFacade : UiCodeRecordAccess {
         msgType = msgType,
         callType = callType,
         sessionKey = sessionKey,
+    )
+
+    private fun SmsBlacklistHitRecord.toEntity(): SmsBlacklistHit = SmsBlacklistHit(
+        id = id,
+        eventId = eventId,
+        source = source,
+        sender = sender,
+        body = body,
+        smsDate = smsDate,
+        matchType = matchType,
+        pattern = pattern,
+        actionDelete = actionDelete,
+        actionBlock = actionBlock,
+        blockReason = blockReason,
+        createdAt = createdAt,
     )
 
     private fun SmsMsgRecordData.toSmsMsg(): SmsMsg = SmsMsg(

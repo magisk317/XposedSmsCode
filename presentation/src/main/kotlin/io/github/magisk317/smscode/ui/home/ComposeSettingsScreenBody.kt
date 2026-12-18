@@ -208,6 +208,7 @@ internal fun ComposeSettingsScreenBody(
 
                     SettingsGeneralSection(state)
                     SettingsSmsCodeSection(state)
+                    SettingsSmsBlacklistSection(state)
                     SettingsAutoInputSection(state)
                     SettingsNotificationSection(state)
                     SettingsExperimentalSection(state)

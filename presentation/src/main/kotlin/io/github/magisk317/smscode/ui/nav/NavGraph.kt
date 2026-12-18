@@ -34,6 +34,9 @@ object AppBlockRoute
 object AppConfigRoute
 
 @Serializable
+object BlacklistHitsRoute
+
+@Serializable
 data class SmsCodeRulesRoute(
     val fromShortcut: Boolean = false,
 )

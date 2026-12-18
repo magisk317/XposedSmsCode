@@ -37,6 +37,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import io.github.magisk317.smscode.presentation.R
 import io.github.magisk317.smscode.ui.nav.AppBlockRoute
+import io.github.magisk317.smscode.ui.nav.BlacklistHitsRoute
 import io.github.magisk317.smscode.ui.nav.AppConfigRoute
 import io.github.magisk317.smscode.ui.nav.MainPagerPageState
 import io.github.magisk317.smscode.ui.nav.MainPagerActivationTracker
@@ -643,6 +644,11 @@ fun MainScreen(
                             onSourceSettingsClick = {
                                 navController.navigate(SmsCodeRuleSourceRoute)
                             },
+                        )
+                    }
+                    composable<BlacklistHitsRoute> {
+                        io.github.magisk317.smscode.ui.record.BlacklistHitListScreen(
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable<SmsCodeRuleEditorRoute> { backStackEntry ->

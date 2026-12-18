@@ -204,6 +204,9 @@ class MainActivity : ComponentActivity() {
                         is SettingsEvent.NavigateToRules -> {
                             requestedTab = io.github.magisk317.smscode.ui.nav.SmsCodeRulesRoute()
                         }
+                        is SettingsEvent.NavigateToBlacklistHits -> {
+                            requestedTab = io.github.magisk317.smscode.ui.nav.BlacklistHitsRoute
+                        }
                         is SettingsEvent.NavigateToRecords -> requestedTab = io.github.magisk317.smscode.ui.nav.RecordsRoute
                         is SettingsEvent.NavigateToSettings -> requestedTab = io.github.magisk317.smscode.ui.nav.SettingsRoute
                         is SettingsEvent.StartPlayUpdate -> requestPlayUpdate()
