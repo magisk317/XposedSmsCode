@@ -9,15 +9,22 @@ import org.junit.jupiter.api.Test
 class MainPagerNavigationCoordinatorTest {
     @Test
     fun `top-level and deep routes resolve to their owning pager page`() {
-        assertEquals(MainTopLevelPage.OVERVIEW, mainTopLevelPageForRoute(OverviewRoute))
-        assertEquals(MainTopLevelPage.APP_BLOCK, mainTopLevelPageForRoute(AppBlockRoute))
-        assertEquals(MainTopLevelPage.APP_BLOCK, mainTopLevelPageForRoute(AppConfigRoute))
-        assertEquals(MainTopLevelPage.RECORDS, mainTopLevelPageForRoute(RecordsRoute))
-        assertEquals(MainTopLevelPage.SETTINGS, mainTopLevelPageForRoute(SettingsRoute))
-        assertEquals(MainTopLevelPage.SETTINGS, mainTopLevelPageForRoute(SmsCodeRulesRoute()))
-        assertEquals(MainTopLevelPage.SETTINGS, mainTopLevelPageForRoute(SmsCodeRuleEditorRoute(7)))
-        assertEquals(MainTopLevelPage.SETTINGS, mainTopLevelPageForRoute(SmsCodeRuleSourceRoute))
-        assertNull(mainTopLevelPageForRoute(Any()))
+        assertEquals(MainTopLevelPage.OVERVIEW, MainTopLevelPage.fromRoute(AppDestinations.OVERVIEW))
+        assertEquals(MainTopLevelPage.APP_BLOCK, MainTopLevelPage.fromRoute(AppDestinations.APP_BLOCK))
+        assertEquals(MainTopLevelPage.APP_BLOCK, MainTopLevelPage.fromRoute(AppDestinations.APP_CONFIG))
+        assertEquals(MainTopLevelPage.RECORDS, MainTopLevelPage.fromRoute(AppDestinations.RECORDS))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.SETTINGS))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.SMS_CODE_RULES))
+        assertEquals(
+            MainTopLevelPage.SETTINGS,
+            MainTopLevelPage.fromRoute(AppDestinations.SMS_CODE_RULE_EDITOR_PATTERN),
+        )
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.SMS_CODE_RULE_SOURCE))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.BLACKLIST_HITS))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.THEME_SETTINGS))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.CLOUD_BACKUP))
+        assertNull(MainTopLevelPage.fromRoute("unknown_route"))
+        assertNull(MainTopLevelPage.fromRoute(null))
     }
 
     @Test

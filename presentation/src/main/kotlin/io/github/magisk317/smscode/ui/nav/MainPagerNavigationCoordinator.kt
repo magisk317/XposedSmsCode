@@ -5,24 +5,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-internal enum class MainTopLevelPage(val index: Int) {
-    OVERVIEW(0),
-    APP_BLOCK(1),
-    RECORDS(2),
-    SETTINGS(3),
-}
+internal enum class MainTopLevelPage(val index: Int, val route: String) {
+    OVERVIEW(0, AppDestinations.OVERVIEW),
+    APP_BLOCK(1, AppDestinations.APP_BLOCK),
+    RECORDS(2, AppDestinations.RECORDS),
+    SETTINGS(3, AppDestinations.SETTINGS),
+    ;
 
-/** Resolves top-level and deep routes to the pager page that owns their navigation branch. */
-internal fun mainTopLevelPageForRoute(route: Any?): MainTopLevelPage? = when (route) {
-    is OverviewRoute -> MainTopLevelPage.OVERVIEW
-    is AppBlockRoute,
-    is AppConfigRoute -> MainTopLevelPage.APP_BLOCK
-    is RecordsRoute -> MainTopLevelPage.RECORDS
-    is SettingsRoute,
-    is SmsCodeRulesRoute,
-    is SmsCodeRuleEditorRoute,
-    is SmsCodeRuleSourceRoute -> MainTopLevelPage.SETTINGS
-    else -> null
+    companion object {
+        /** Resolves a top-level or deep route to the pager page that owns its navigation branch. */
+        fun fromRoute(route: String?): MainTopLevelPage? = when {
+            route == AppDestinations.OVERVIEW -> OVERVIEW
+            route == AppDestinations.APP_BLOCK ||
+                route == AppDestinations.APP_CONFIG -> APP_BLOCK
+            route == AppDestinations.RECORDS -> RECORDS
+            route == AppDestinations.SETTINGS ||
+                route == AppDestinations.SMS_CODE_RULES ||
+                route == AppDestinations.SMS_CODE_RULE_EDITOR_PATTERN ||
+                route == AppDestinations.SMS_CODE_RULE_SOURCE ||
+                route == AppDestinations.BLACKLIST_HITS ||
+                route == AppDestinations.THEME_SETTINGS ||
+                route == AppDestinations.CLOUD_BACKUP -> SETTINGS
+            else -> null
+        }
+    }
 }
 
 /** Prevents a settle from an older route generation from overwriting a newly arrived route. */

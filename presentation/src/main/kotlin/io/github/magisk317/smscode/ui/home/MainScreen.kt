@@ -26,35 +26,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavDestination
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
 import io.github.magisk317.smscode.presentation.R
-import io.github.magisk317.smscode.ui.nav.AppBlockRoute
-import io.github.magisk317.smscode.ui.nav.BlacklistHitsRoute
-import io.github.magisk317.smscode.ui.nav.AppConfigRoute
+import io.github.magisk317.smscode.ui.nav.AppDestinations
 import io.github.magisk317.smscode.ui.nav.MainPagerPageState
 import io.github.magisk317.smscode.ui.nav.MainPagerActivationTracker
 import io.github.magisk317.smscode.ui.nav.MainRoutePagerSynchronizer
 import io.github.magisk317.smscode.ui.nav.MainTopLevelPage
-import io.github.magisk317.smscode.ui.nav.OverviewRoute
-import io.github.magisk317.smscode.ui.nav.ThemeSettingsRoute
-import io.github.magisk317.smscode.ui.nav.CloudBackupRoute
-import io.github.magisk317.smscode.ui.theme.ThemeSettingsPage
 import io.github.magisk317.smscode.ui.nav.RecordSwipeGestureArbitrator
-import io.github.magisk317.smscode.ui.nav.RecordsRoute
-import io.github.magisk317.smscode.ui.nav.SettingsRoute
-import io.github.magisk317.smscode.ui.nav.SmsCodeRuleEditorRoute
-import io.github.magisk317.smscode.ui.nav.SmsCodeRuleSourceRoute
-import io.github.magisk317.smscode.ui.nav.SmsCodeRulesRoute
+import io.github.magisk317.smscode.ui.nav.SmsCodeDetailPage
 import io.github.magisk317.smscode.ui.nav.canPublishSettledPage
-import io.github.magisk317.smscode.ui.nav.mainTopLevelPageForRoute
+import io.github.magisk317.smscode.ui.nav.navigateDetail
+import io.github.magisk317.smscode.ui.nav.navigateTopLevel
+import io.github.magisk317.smscode.ui.nav.smsCodeDetailDestinations
 import io.github.magisk317.smscode.ui.performance.NavigationInput
 import io.github.magisk317.smscode.ui.performance.NavigationTransitionStatus
 import io.github.magisk317.smscode.ui.performance.NavigationTransitionToken
@@ -65,16 +50,13 @@ import io.github.magisk317.smscode.ui.performance.shouldEmitTerminalTransition
 import io.github.magisk317.smscode.ui.performance.shouldStartUserSwipeTransition
 import io.github.magisk317.smscode.ui.record.CodeRecordScreen
 import io.github.magisk317.uikit.pager.rememberMainPagerState
-import io.github.magisk317.uikit.surface.MainTabScaffold
 import io.github.magisk317.uikit.surface.MainTabSpec
 import io.github.magisk317.uikit.surface.PagerTabScaffold
+import io.github.magisk317.uikit.surface.navigation.AppNavHost
 import io.github.magisk317.uikit.surface.rememberIsCompactWidth
 import io.github.magisk317.uikit.surface.rememberMainChromeController
-import io.github.magisk317.uikit.surface.tabEnterTransition
-import io.github.magisk317.uikit.surface.tabExitTransition
-import io.github.magisk317.uikit.surface.tabPredictivePopEnterTransition
-import io.github.magisk317.uikit.surface.tabPredictivePopExitTransition
-import io.github.magisk317.uikit.surface.tabTransitionDirection
+import io.github.magisk317.uikit.theme.UiKitStyle
+import io.github.magisk317.uikit.theme.currentUiKitStyle
 import io.github.magisk317.xposed.logging.MagiskOtel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -96,56 +78,25 @@ private fun performanceRouteId(page: Int): String? = when (page) {
     else -> null
 }
 
-private fun resolveTopLevelPage(destination: NavDestination?): MainTopLevelPage? {
-    if (destination == null) return null
-    val hierarchy = destination.hierarchy
-    return when {
-        hierarchy.any { it.hasRoute(OverviewRoute::class) } -> MainTopLevelPage.OVERVIEW
-        hierarchy.any { it.hasRoute(AppBlockRoute::class) } ||
-            hierarchy.any { it.hasRoute(AppConfigRoute::class) } -> MainTopLevelPage.APP_BLOCK
-        hierarchy.any { it.hasRoute(RecordsRoute::class) } -> MainTopLevelPage.RECORDS
-        hierarchy.any { it.hasRoute(SettingsRoute::class) } ||
-            hierarchy.any { it.hasRoute(SmsCodeRulesRoute::class) } ||
-            hierarchy.any { it.hasRoute(SmsCodeRuleEditorRoute::class) } ||
-            hierarchy.any { it.hasRoute(SmsCodeRuleSourceRoute::class) } -> MainTopLevelPage.SETTINGS
-        else -> null
-    }
-}
-
-private fun resolveTabIndex(destination: NavDestination?): Int =
-    resolveTopLevelPage(destination)?.index ?: MainTopLevelPage.OVERVIEW.index
-
-private fun isTopLevelDestination(destination: NavDestination?): Boolean = destination?.let {
-    it.hasRoute(OverviewRoute::class) ||
-        it.hasRoute(AppBlockRoute::class) ||
-        it.hasRoute(RecordsRoute::class) ||
-        it.hasRoute(SettingsRoute::class)
-} ?: false
-
-private fun shouldShowCompactBottomBar(destination: NavDestination?): Boolean {
-    if (destination == null) return true
-    val hierarchy = destination.hierarchy
-    return hierarchy.any { it.hasRoute(OverviewRoute::class) } ||
-        hierarchy.any { it.hasRoute(AppBlockRoute::class) } ||
-        hierarchy.any { it.hasRoute(RecordsRoute::class) } ||
-        hierarchy.any { it.hasRoute(SettingsRoute::class) }
-}
+private fun shouldShowCompactBottomBar(route: String?, tabRoutes: List<String>): Boolean =
+    route == null || route in tabRoutes
 
 @Composable
 @Suppress("CyclomaticComplexMethod", "LongMethod")
 fun MainScreen(
-    initialTab: Any? = null,
+    navController: NavHostController,
+    initialTab: String? = null,
     onInitialTabConsumed: (() -> Unit)? = null,
     onBottomOverlayPaddingChanged: (Dp) -> Unit = {},
 ) {
-    val navController = rememberNavController()
     val appConfigViewModel: AppConfigViewModel = koinViewModel()
     val themeViewModel: SettingsViewModel = koinViewModel()
     val cloudBackupViewModel: CloudBackupShellViewModel = koinViewModel()
     val chromeThemeState by themeViewModel.themeState.collectAsStateWithLifecycle()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
-    val currentRouteKey = currentDestination?.route
+    // When a style change remounts the pager, the controller already has a destination before
+    // currentBackStackEntryAsState emits its first value.
+    val currentRouteKey = navBackStackEntry?.destination?.route ?: navController.currentDestination?.route
 
     val tabs = listOf(
         MainTabSpec(stringResource(R.string.tab_overview), Icons.Default.Home),
@@ -153,7 +104,7 @@ fun MainScreen(
         MainTabSpec(stringResource(R.string.tab_records), Icons.Default.History),
         MainTabSpec(stringResource(R.string.tab_settings), Icons.Default.Settings),
     )
-    val tabRoutes = listOf(OverviewRoute, AppBlockRoute, RecordsRoute, SettingsRoute)
+    val tabRoutes = remember { MainTopLevelPage.entries.map { it.route } }
 
     val isCompact = rememberIsCompactWidth()
     var appBlockRefreshTrigger by remember { mutableIntStateOf(0) }
@@ -170,16 +121,10 @@ fun MainScreen(
 
     fun navigateToTab(index: Int) {
         val route = tabRoutes.getOrNull(index) ?: return
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
-        }
+        navController.navigateTopLevel(route)
     }
 
-    val initialPagerPage = mainTopLevelPageForRoute(initialTab)?.index
+    val initialPagerPage = MainTopLevelPage.fromRoute(initialTab)?.index
         ?: MainTopLevelPage.OVERVIEW.index
     val pagerState = rememberMainPagerState(
         pageCount = { MAIN_PAGE_COUNT },
@@ -199,8 +144,8 @@ fun MainScreen(
     var pendingPerformanceInput by remember { mutableStateOf<NavigationInput?>(null) }
     var pendingPerformanceTargetPage by remember { mutableStateOf<Int?>(null) }
     var reconciledRouteKey by remember { mutableStateOf<String?>(null) }
-    val isTopLevelRoute = isTopLevelDestination(currentDestination)
-    val routePage = resolveTopLevelPage(currentDestination)
+    val isTopLevelRoute = currentRouteKey != null && currentRouteKey in tabRoutes
+    val routePage = MainTopLevelPage.fromRoute(currentRouteKey)
 
     fun emitTerminalPerformance(
         token: NavigationTransitionToken,
@@ -263,7 +208,7 @@ fun MainScreen(
     }
 
     LaunchedEffect(initialTab) {
-        mainTopLevelPageForRoute(initialTab)?.let { targetPage ->
+        MainTopLevelPage.fromRoute(initialTab)?.let { targetPage ->
             startPerformanceTransition(
                 sourcePage = pagerState.pagerState.settledPage,
                 targetPage = targetPage.index,
@@ -271,14 +216,14 @@ fun MainScreen(
             )
         }
         when (initialTab) {
-            is OverviewRoute -> navController.navigate(OverviewRoute)
-            is AppBlockRoute -> navController.navigate(AppBlockRoute)
-            is AppConfigRoute -> navController.navigate(AppConfigRoute)
-            is RecordsRoute -> navController.navigate(RecordsRoute)
-            is SettingsRoute -> navController.navigate(SettingsRoute)
-            is SmsCodeRulesRoute -> navController.navigate(initialTab)
-            is SmsCodeRuleEditorRoute -> navController.navigate(initialTab)
-            is SmsCodeRuleSourceRoute -> navController.navigate(SmsCodeRuleSourceRoute)
+            AppDestinations.OVERVIEW -> navController.navigateTopLevel(AppDestinations.OVERVIEW)
+            AppDestinations.APP_BLOCK -> navController.navigateTopLevel(AppDestinations.APP_BLOCK)
+            AppDestinations.APP_CONFIG -> navController.navigateDetail(AppDestinations.APP_CONFIG)
+            AppDestinations.RECORDS -> navController.navigateTopLevel(AppDestinations.RECORDS)
+            AppDestinations.SETTINGS -> navController.navigateTopLevel(AppDestinations.SETTINGS)
+            AppDestinations.SMS_CODE_RULES -> navController.navigateDetail(AppDestinations.SMS_CODE_RULES)
+            AppDestinations.SMS_CODE_RULE_SOURCE -> navController.navigateDetail(AppDestinations.SMS_CODE_RULE_SOURCE)
+            AppDestinations.BLACKLIST_HITS -> navController.navigateDetail(AppDestinations.BLACKLIST_HITS)
             else -> Unit
         }
         if (initialTab != null) {
@@ -395,12 +340,14 @@ fun MainScreen(
         }
     }
 
-    val compactBottomBarRouteAvailable = shouldShowCompactBottomBar(currentDestination)
-    val allowScrollChrome = currentDestination?.let { destination ->
-        destination.hasRoute(AppBlockRoute::class) ||
-            destination.hasRoute(AppConfigRoute::class) ||
-            destination.hasRoute(RecordsRoute::class)
-    } ?: false
+    val compactBottomBarRouteAvailable = shouldShowCompactBottomBar(currentRouteKey, tabRoutes)
+    val allowScrollChrome = when (currentRouteKey) {
+        AppDestinations.APP_BLOCK,
+        AppDestinations.APP_CONFIG,
+        AppDestinations.RECORDS,
+        -> true
+        else -> false
+    }
     val chromeController = rememberMainChromeController(
         isCompact = isCompact,
         compactChromeRouteAvailable = compactBottomBarRouteAvailable,
@@ -412,7 +359,8 @@ fun MainScreen(
     val currentBottomPaddingCallback by rememberUpdatedState(onBottomOverlayPaddingChanged)
     val lastReportedBottomPadding = remember { arrayOfNulls<Dp>(1) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val miuix = currentUiKitStyle() == UiKitStyle.Miuix
+    val pager: @Composable () -> Unit = {
         PagerTabScaffold(
             tabs = tabs,
             pagerState = pagerState,
@@ -423,7 +371,7 @@ fun MainScreen(
             bottomBarBlur = chromeThemeState.bottomBarBlur,
             bottomBarBackdrop = chromeThemeState.bottomBarBackdrop,
             onTabReselected = ::triggerRefreshForIndex,
-            pagerVisible = isTopLevelRoute,
+            pagerVisible = miuix || isTopLevelRoute,
                 onChromeTransition = { transition ->
                     if (transition.targetPage != transition.settledPage) {
                         val hasPendingInput = pendingPerformanceTargetPage == transition.targetPage
@@ -513,8 +461,12 @@ fun MainScreen(
                         onRecordSwipeGestureActiveChanged = onRecordSwipeGestureActiveChanged,
                     )
                     MainTopLevelPage.SETTINGS.index -> androidx.compose.runtime.CompositionLocalProvider(
-                        LocalThemeSettingsNavigation provides { navController.navigate(ThemeSettingsRoute) },
-                        LocalCloudBackupNavigation provides { navController.navigate(CloudBackupRoute) },
+                        LocalThemeSettingsNavigation provides {
+                            navController.navigateDetail(AppDestinations.THEME_SETTINGS)
+                        },
+                        LocalCloudBackupNavigation provides {
+                            navController.navigateDetail(AppDestinations.CLOUD_BACKUP)
+                        },
                     ) {
                         ComposeSettingsScreen(
                             onExit = { /* In tab, ignore exit */ },
@@ -526,188 +478,28 @@ fun MainScreen(
                     }
                 }
             }
-        if (!isTopLevelRoute) {
-            MainTabScaffold(
-                tabs = tabs,
-                selectedIndex = resolveTabIndex(currentDestination),
-                isCompact = isCompact,
-                showSystemBarsScrim = false,
-                chromeController = chromeController,
-                floatingBottomBar = chromeThemeState.floatingBottomBar,
-                bottomBarBlur = chromeThemeState.bottomBarBlur,
-                bottomBarBackdrop = chromeThemeState.bottomBarBackdrop,
-                onTabSelected = { index ->
-                    pendingPerformanceInput = NavigationInput.CLICK
-                    pendingPerformanceTargetPage = index
-                    navigateToTab(index)
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        AppNavHost(
+            navController = navController,
+            startDestination = AppDestinations.OVERVIEW,
+            tabRoutes = tabRoutes,
+            destinations = smsCodeDetailDestinations,
+            routeRank = { MainTopLevelPage.fromRoute(it)?.index ?: MainTopLevelPage.OVERVIEW.index },
+            pager = pager,
+        ) { entry ->
+            SmsCodeDetailPage(
+                entry = entry,
+                navController = navController,
+                appConfigViewModel = appConfigViewModel,
+                appBlockRefreshTrigger = appBlockRefreshTrigger,
+                scrollChromeState = pageScrollChromeState,
+                themeViewModel = themeViewModel,
+                cloudBackupViewModel = cloudBackupViewModel,
+                onPageDataReady = { cacheHit ->
+                    recordPageDataReady(MainTopLevelPage.APP_BLOCK.index, cacheHit)
                 },
-                onTabReselected = ::triggerRefreshForIndex,
-                railHeader = {
-                    AppIcon(
-                        imageVector = Icons.Default.Sms,
-                        contentDescription = null,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                },
-                onContentBottomPaddingChanged = { bottomPadding ->
-                    if (lastReportedBottomPadding[0] != bottomPadding) {
-                        lastReportedBottomPadding[0] = bottomPadding
-                        currentBottomPaddingCallback(bottomPadding)
-                    }
-                },
-            ) { contentPadding ->
-                NavHost(
-                    navController = navController,
-                    startDestination = OverviewRoute,
-                    enterTransition = {
-                        tabEnterTransition(
-                            tabTransitionDirection(
-                                initialIndex = resolveTabIndex(initialState.destination),
-                                targetIndex = resolveTabIndex(targetState.destination),
-                            ),
-                        )
-                    },
-                    exitTransition = {
-                        tabExitTransition(
-                            tabTransitionDirection(
-                                initialIndex = resolveTabIndex(initialState.destination),
-                                targetIndex = resolveTabIndex(targetState.destination),
-                            ),
-                        )
-                    },
-                    popEnterTransition = {
-                        tabEnterTransition(
-                            tabTransitionDirection(
-                                initialIndex = resolveTabIndex(initialState.destination),
-                                targetIndex = resolveTabIndex(targetState.destination),
-                                isPop = true,
-                            ),
-                        )
-                    },
-                    popExitTransition = {
-                        tabExitTransition(
-                            tabTransitionDirection(
-                                initialIndex = resolveTabIndex(initialState.destination),
-                                targetIndex = resolveTabIndex(targetState.destination),
-                                isPop = true,
-                            ),
-                        )
-                    },
-                    predictivePopEnterTransition = { _ ->
-                        tabPredictivePopEnterTransition()
-                    },
-                    predictivePopExitTransition = { swipeEdge ->
-                        tabPredictivePopExitTransition(swipeEdge)
-                    },
-                ) {
-                    composable<OverviewRoute> {
-                        OverviewScreen(
-                            isActive = currentDestination?.hasRoute(OverviewRoute::class) == true,
-                            onPageDataReady = { cacheHit ->
-                                recordPageDataReady(MainTopLevelPage.OVERVIEW.index, cacheHit)
-                            },
-                        )
-                    }
-                    composable<AppBlockRoute> {
-                        AppConfigScreen(
-                            onBack = null,
-                            refreshTrigger = appBlockRefreshTrigger,
-                            viewModel = appConfigViewModel,
-                            scrollChromeState = pageScrollChromeState,
-                            isActive = currentDestination?.hasRoute(AppBlockRoute::class) == true,
-                            onPageDataReady = { cacheHit ->
-                                recordPageDataReady(MainTopLevelPage.APP_BLOCK.index, cacheHit)
-                            },
-                        )
-                    }
-                    composable<AppConfigRoute> {
-                        AppConfigScreen(
-                            onBack = { navController.popBackStack() },
-                            refreshTrigger = appBlockRefreshTrigger,
-                            viewModel = appConfigViewModel,
-                            scrollChromeState = pageScrollChromeState,
-                            isActive = currentDestination?.hasRoute(AppConfigRoute::class) == true,
-                            onPageDataReady = { cacheHit ->
-                                recordPageDataReady(MainTopLevelPage.APP_BLOCK.index, cacheHit)
-                            },
-                        )
-                    }
-                    composable<SmsCodeRulesRoute> {
-                        io.github.magisk317.smscode.ui.smscoderule.SmsCodeRuleListScreen(
-                            onBack = { navController.popBackStack() },
-                            onAddClick = {
-                                navController.navigate(SmsCodeRuleEditorRoute())
-                            },
-                            onEditClick = { id ->
-                                navController.navigate(SmsCodeRuleEditorRoute(id = id))
-                            },
-                            onSourceSettingsClick = {
-                                navController.navigate(SmsCodeRuleSourceRoute)
-                            },
-                        )
-                    }
-                    composable<BlacklistHitsRoute> {
-                        io.github.magisk317.smscode.ui.record.BlacklistHitListScreen(
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-                    composable<SmsCodeRuleEditorRoute> { backStackEntry ->
-                        val route = backStackEntry.toRoute<SmsCodeRuleEditorRoute>()
-                        io.github.magisk317.smscode.ui.smscoderule.SmsCodeRuleEditorScreen(
-                            ruleId = route.id,
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-                    composable<SmsCodeRuleSourceRoute> {
-                        io.github.magisk317.smscode.ui.smscoderule.SmsCodeRuleSourceSettingsScreen(
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-                    composable<RecordsRoute> {
-                        CodeRecordScreen(
-                            onBack = null,
-                            refreshTrigger = recordsRefreshTrigger,
-                            scrollChromeState = pageScrollChromeState,
-                            bottomNavigationPadding = contentPadding.calculateBottomPadding(),
-                            isActive = currentDestination?.hasRoute(RecordsRoute::class) == true,
-                            onPageDataReady = { cacheHit ->
-                                recordPageDataReady(MainTopLevelPage.RECORDS.index, cacheHit)
-                            },
-                            onRecordSwipeGestureActiveChanged = onRecordSwipeGestureActiveChanged,
-                        )
-                    }
-                    composable<SettingsRoute> {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            LocalThemeSettingsNavigation provides { navController.navigate(ThemeSettingsRoute) },
-                            LocalCloudBackupNavigation provides { navController.navigate(CloudBackupRoute) },
-                        ) {
-                            ComposeSettingsScreen(
-                                onExit = { /* In tab, ignore exit */ },
-                                refreshTrigger = settingsRefreshTrigger,
-                                isActive = currentDestination?.hasRoute(SettingsRoute::class) == true,
-                                onPageDataReady = { cacheHit ->
-                                    recordPageDataReady(MainTopLevelPage.SETTINGS.index, cacheHit)
-                                },
-                            )
-                        }
-                    }
-                    composable<ThemeSettingsRoute> {
-                        ThemeSettingsPage(
-                            // The activity-scoped instance MainScreen and MainActivity
-                            // already observe; a plain koinViewModel() here would resolve to
-                            // the NavBackStackEntry scope and write to an orphan instance.
-                            viewModel = themeViewModel,
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-                    composable<CloudBackupRoute> {
-                        CloudBackupSettingsScreen(
-                            viewModel = cloudBackupViewModel,
-                            onBack = { navController.popBackStack() },
-                        )
-                    }
-                }
-            }
+            )
         }
     }
 }
