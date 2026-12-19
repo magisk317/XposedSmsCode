@@ -30,6 +30,7 @@ internal fun SettingsSmsBlacklistSection(state: SettingsBodyState) {
     val accordionMode = state.accordionMode
     val settingsViewModel = state.settingsViewModel
     val markPrefsSaved = state.markPrefsSaved
+    val blacklistEnabled = rememberPrefBoolean(PrefConst.KEY_ENABLE_SMS_BLACKLIST, false)
     ExpandableSettingsSection(
         title = stringResource(id = R.string.pref_sms_blacklist_title),
         summary = stringResource(id = R.string.pref_enable_sms_blacklist_summary),
@@ -42,47 +43,50 @@ internal fun SettingsSmsBlacklistSection(state: SettingsBodyState) {
             summary = stringResource(id = R.string.pref_enable_sms_blacklist_summary),
             key = PrefConst.KEY_ENABLE_SMS_BLACKLIST,
             defaultValue = false,
+            stateOverride = blacklistEnabled,
             onSaved = markPrefsSaved,
         )
-        BlacklistTextPrefItem(
-            title = stringResource(id = R.string.pref_sms_blacklist_numbers_title),
-            key = PrefConst.KEY_SMS_BLACKLIST_NUMBERS,
-            hint = stringResource(id = R.string.pref_sms_blacklist_numbers_summary),
-        )
-        BlacklistTextPrefItem(
-            title = stringResource(id = R.string.pref_sms_blacklist_prefixes_title),
-            key = PrefConst.KEY_SMS_BLACKLIST_PREFIXES,
-            hint = stringResource(id = R.string.pref_sms_blacklist_prefixes_summary),
-        )
-        BlacklistTextPrefItem(
-            title = stringResource(id = R.string.pref_sms_blacklist_regex_title),
-            key = PrefConst.KEY_SMS_BLACKLIST_REGEX,
-            hint = stringResource(id = R.string.pref_sms_blacklist_regex_hint),
-        )
-        BlacklistTextPrefItem(
-            title = stringResource(id = R.string.pref_sms_blacklist_content_title),
-            key = PrefConst.KEY_SMS_BLACKLIST_CONTENT,
-            hint = stringResource(id = R.string.pref_sms_blacklist_content_summary),
-        )
-        SwitchItem(
-            title = stringResource(id = R.string.pref_sms_blacklist_action_delete_title),
-            summary = stringResource(id = R.string.pref_sms_blacklist_action_delete_summary),
-            key = PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE,
-            defaultValue = false,
-            onSaved = markPrefsSaved,
-        )
-        SwitchItem(
-            title = stringResource(id = R.string.pref_sms_blacklist_action_block_title),
-            summary = stringResource(id = R.string.pref_sms_blacklist_action_block_summary),
-            key = PrefConst.KEY_SMS_BLACKLIST_ACTION_BLOCK,
-            defaultValue = false,
-            onSaved = markPrefsSaved,
-        )
-        AppArrowItem(
-            title = stringResource(id = R.string.sms_blacklist_hit_list_title),
-            summary = stringResource(id = R.string.sms_blacklist_hit_entry_summary),
-        ) {
-            settingsViewModel.openBlacklistHits()
+        if (blacklistEnabled.value) {
+            BlacklistTextPrefItem(
+                title = stringResource(id = R.string.pref_sms_blacklist_numbers_title),
+                key = PrefConst.KEY_SMS_BLACKLIST_NUMBERS,
+                hint = stringResource(id = R.string.pref_sms_blacklist_numbers_summary),
+            )
+            BlacklistTextPrefItem(
+                title = stringResource(id = R.string.pref_sms_blacklist_prefixes_title),
+                key = PrefConst.KEY_SMS_BLACKLIST_PREFIXES,
+                hint = stringResource(id = R.string.pref_sms_blacklist_prefixes_summary),
+            )
+            BlacklistTextPrefItem(
+                title = stringResource(id = R.string.pref_sms_blacklist_regex_title),
+                key = PrefConst.KEY_SMS_BLACKLIST_REGEX,
+                hint = stringResource(id = R.string.pref_sms_blacklist_regex_hint),
+            )
+            BlacklistTextPrefItem(
+                title = stringResource(id = R.string.pref_sms_blacklist_content_title),
+                key = PrefConst.KEY_SMS_BLACKLIST_CONTENT,
+                hint = stringResource(id = R.string.pref_sms_blacklist_content_summary),
+            )
+            SwitchItem(
+                title = stringResource(id = R.string.pref_sms_blacklist_action_delete_title),
+                summary = stringResource(id = R.string.pref_sms_blacklist_action_delete_summary),
+                key = PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE,
+                defaultValue = false,
+                onSaved = markPrefsSaved,
+            )
+            SwitchItem(
+                title = stringResource(id = R.string.pref_sms_blacklist_action_block_title),
+                summary = stringResource(id = R.string.pref_sms_blacklist_action_block_summary),
+                key = PrefConst.KEY_SMS_BLACKLIST_ACTION_BLOCK,
+                defaultValue = false,
+                onSaved = markPrefsSaved,
+            )
+            AppArrowItem(
+                title = stringResource(id = R.string.sms_blacklist_hit_list_title),
+                summary = stringResource(id = R.string.sms_blacklist_hit_entry_summary),
+            ) {
+                settingsViewModel.openBlacklistHits()
+            }
         }
     }
 }
