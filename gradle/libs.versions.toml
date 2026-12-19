@@ -70,8 +70,8 @@ versionName = "3.4.6"
 
 version-catalog-update = "1.1.2"
 material-kolor = "5.0.1"
-miuix = "0.9.4"
-miuix-blur = "0.9.4"
+miuix = "0.9.5-rc06"
+miuix-blur = "0.9.5-rc06"
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidx-annotation" }
