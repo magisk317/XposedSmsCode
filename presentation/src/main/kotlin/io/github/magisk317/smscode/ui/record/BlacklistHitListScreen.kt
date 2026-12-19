@@ -53,6 +53,7 @@ import io.github.magisk317.smscode.runtime.bridge.UiCodeRecordAccess
 import io.github.magisk317.smscode.runtime.common.prefs.AppPreferencesDataStore
 import io.github.magisk317.smscode.ui.home.RetentionDialog
 import io.github.magisk317.smscode.ui.home.SwitchItem
+import io.github.magisk317.smscode.ui.home.rememberPrefBoolean
 import io.github.magisk317.uikit.R as UiKitR
 import io.github.magisk317.uikit.common.AppSnackbarDuration
 import io.github.magisk317.uikit.common.AppSnackbarHost
@@ -68,6 +69,7 @@ import io.github.magisk317.uikit.surface.AppIconButton
 import io.github.magisk317.uikit.surface.AppPrimaryButton
 import io.github.magisk317.uikit.surface.AppSecondaryButton
 import io.github.magisk317.uikit.surface.AppTextButton
+import io.github.magisk317.uikit.surface.GlassAnchorMenu
 import io.github.magisk317.uikit.surface.WorkspaceEmptyState
 import io.github.magisk317.uikit.surface.WorkspaceListDivider
 import io.github.magisk317.uikit.theme.AppColorRole
@@ -80,6 +82,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import java.text.SimpleDateFormat
 import java.util.Date
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 /**
  * The blacklist hit log: what the module's blacklist actually swallowed,
@@ -114,6 +117,16 @@ fun BlacklistHitListScreen(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showHistoryLimitDialog by remember { mutableStateOf(false) }
     var showHistoryLimitInput by remember { mutableStateOf(false) }
+    val historyLimitSummary = run {
+        val entries = stringArrayResource(R.array.history_limit_entry_list)
+        val values = stringArrayResource(R.array.history_limit_value_list)
+        val index = values.indexOf(historyLimit)
+        if (index >= 0) {
+            entries[index]
+        } else {
+            "$historyLimit $hitListTitle"
+        }
+    }
 
     LaunchedEffect(context) {
         historyLimit = AppPreferencesDataStore.getString(
@@ -206,16 +219,7 @@ fun BlacklistHitListScreen(
                     UiKitR.string.pref_history_limit_title_with_target,
                     hitListTitle,
                 ),
-                summary = run {
-                    val entries = stringArrayResource(R.array.history_limit_entry_list)
-                    val values = stringArrayResource(R.array.history_limit_value_list)
-                    val index = values.indexOf(historyLimit)
-                    if (index >= 0) {
-                        entries[index]
-                    } else {
-                        "$historyLimit $hitListTitle"
-                    }
-                },
+                summary = historyLimitSummary,
             ) {
                 showHistoryLimitDialog = true
             }
@@ -317,11 +321,58 @@ fun BlacklistHitListScreen(
                 contentDescription = stringResource(R.string.action_clear_records_content_description),
             )
         }
-        AppIconButton(onClick = { showSettingsSheet = true }) {
-            AppIcon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = stringResource(R.string.tab_settings),
+        if (currentUiKitStyle() == UiKitStyle.Miuix) {
+            var menuOpen by remember { mutableStateOf(false) }
+            val enableRecordsState = rememberPrefBoolean(
+                PrefConst.KEY_ENABLE_SMS_BLACKLIST_HIT_RECORDS,
+                true,
             )
+            GlassAnchorMenu(
+                show = menuOpen,
+                onShowChange = { menuOpen = it },
+                icon = {
+                    AppIcon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.tab_settings),
+                    )
+                },
+                menu = { dismiss ->
+                    GlassPopupItem(
+                        text = stringResource(R.string.pref_enable_sms_blacklist_hit_records_title),
+                        selected = enableRecordsState.value,
+                        onClick = {
+                            enableRecordsState.value = !enableRecordsState.value
+                            scope.launch {
+                                AppPreferencesDataStore.setBoolean(
+                                    context,
+                                    PrefConst.KEY_ENABLE_SMS_BLACKLIST_HIT_RECORDS,
+                                    enableRecordsState.value,
+                                )
+                                HookPreferenceMirror.publish(context)
+                            }
+                            dismiss()
+                        },
+                    )
+                    GlassPopupItem(
+                        text = stringResource(
+                            UiKitR.string.pref_history_limit_title_with_target,
+                            hitListTitle,
+                        ),
+                        summary = historyLimitSummary,
+                        onClick = {
+                            showHistoryLimitDialog = true
+                            dismiss()
+                        },
+                    )
+                },
+            )
+        } else {
+            AppIconButton(onClick = { showSettingsSheet = true }) {
+                AppIcon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.tab_settings),
+                )
+            }
         }
     }
 

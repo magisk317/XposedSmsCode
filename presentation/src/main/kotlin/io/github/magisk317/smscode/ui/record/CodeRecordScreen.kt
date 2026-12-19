@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.magisk317.smscode.presentation.R
+import io.github.magisk317.smscode.ui.home.rememberPrefBoolean
 import io.github.magisk317.uikit.R as UiKitR
 import io.github.magisk317.smscode.common.constant.PrefConst
 import io.github.magisk317.smscode.runtime.common.prefs.AppPreferencesDataStore
@@ -65,6 +66,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import java.text.SimpleDateFormat
 import java.util.*
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 private const val RECORD_ENABLE_KEY = PrefConst.KEY_ENABLE_CODE_RECORDS_CODE
 private const val RECORD_HISTORY_LIMIT_KEY = PrefConst.KEY_HISTORY_LIMIT_CODE
@@ -582,6 +584,46 @@ fun CodeRecordScreen(
                     onSelectAllVisible = onSelectAllVisible,
                     onDeleteSelected = { deleteSelected() },
                     onOpenSettings = { showSettingsSheet = true },
+                    settingsMenu = { dismiss ->
+                        val enableRecordsState = rememberPrefBoolean(RECORD_ENABLE_KEY, true)
+                        val currentTabName = stringResource(R.string.record_settings_target_code)
+                        GlassPopupItem(
+                            text = stringResource(id = UiKitR.string.pref_enable_code_records_title),
+                            selected = enableRecordsState.value,
+                            onClick = {
+                                enableRecordsState.value = !enableRecordsState.value
+                                scope.launch {
+                                    AppPreferencesDataStore.setBoolean(
+                                        context,
+                                        RECORD_ENABLE_KEY,
+                                        enableRecordsState.value,
+                                    )
+                                    HookPreferenceMirror.publish(context)
+                                }
+                                dismiss()
+                            },
+                        )
+                        GlassPopupItem(
+                            text = stringResource(
+                                id = UiKitR.string.pref_history_limit_title_with_target,
+                                currentTabName,
+                            ),
+                            summary = run {
+                                val entries = stringArrayResource(id = R.array.history_limit_entry_list)
+                                val values = stringArrayResource(id = R.array.history_limit_value_list)
+                                val index = values.indexOf(historyLimitCode)
+                                if (index >= 0) {
+                                    entries[index]
+                                } else {
+                                    "$historyLimitCode $currentTabName"
+                                }
+                            },
+                            onClick = {
+                                showHistoryLimitDialog = true
+                                dismiss()
+                            },
+                        )
+                    },
                     onOpenExport = { showExportDialog = true },
                     scrollChromeState = scrollChromeState,
                     bottomNavigationPadding = bottomNavigationPadding,

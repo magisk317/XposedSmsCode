@@ -19,7 +19,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.runtime.mutableStateOf
 import io.github.magisk317.uikit.surface.AppIcon
+import io.github.magisk317.uikit.surface.GlassAnchorMenu
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import io.github.magisk317.uikit.surface.AppIconButton
 import androidx.compose.runtime.Composable
@@ -71,6 +73,7 @@ internal fun CodeRecordScreenMiuix(
     onSelectAllVisible: () -> Unit,
     onDeleteSelected: () -> Unit,
     onOpenSettings: () -> Unit,
+    settingsMenu: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     onOpenExport: () -> Unit,
     scrollChromeState: ScrollChromeState?,
     bottomNavigationPadding: Dp,
@@ -158,11 +161,26 @@ internal fun CodeRecordScreenMiuix(
                                 )
                             }
                         } else {
-                            AppIconButton(onClick = onOpenSettings) {
-                                AppIcon(
-                                    Icons.Default.Tune,
-                                    contentDescription = stringResource(UiKitR.string.pref_code_records_title),
+                            if (settingsMenu != null) {
+                                var menuOpen by remember { mutableStateOf(false) }
+                                GlassAnchorMenu(
+                                    show = menuOpen,
+                                    onShowChange = { menuOpen = it },
+                                    icon = {
+                                        AppIcon(
+                                            Icons.Default.Tune,
+                                            contentDescription = stringResource(UiKitR.string.pref_code_records_title),
+                                        )
+                                    },
+                                    menu = settingsMenu,
                                 )
+                            } else {
+                                AppIconButton(onClick = onOpenSettings) {
+                                    AppIcon(
+                                        Icons.Default.Tune,
+                                        contentDescription = stringResource(UiKitR.string.pref_code_records_title),
+                                    )
+                                }
                             }
                             AppIconButton(onClick = onOpenExport) {
                                 MiuixIcon(
