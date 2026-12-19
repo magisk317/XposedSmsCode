@@ -124,7 +124,7 @@ object XscPreferenceHooks : AppPreferencesHooks {
         )
         editor.putBoolean(
             PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE,
-            AppPreferencesDataStore.getBoolean(context, PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE, true),
+            AppPreferencesDataStore.getBoolean(context, PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE, false),
         )
         editor.putBoolean(
             PrefConst.KEY_SMS_BLACKLIST_ACTION_BLOCK,

@@ -68,7 +68,7 @@ internal fun SettingsSmsBlacklistSection(state: SettingsBodyState) {
             title = stringResource(id = R.string.pref_sms_blacklist_action_delete_title),
             summary = stringResource(id = R.string.pref_sms_blacklist_action_delete_summary),
             key = PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE,
-            defaultValue = true,
+            defaultValue = false,
             onSaved = markPrefsSaved,
         )
         SwitchItem(

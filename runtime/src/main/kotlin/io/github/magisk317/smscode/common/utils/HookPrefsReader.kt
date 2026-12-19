@@ -375,7 +375,7 @@ object HookPrefsReader : HookPrefsAccess {
 
     @JvmStatic
     fun smsBlacklistActionDelete(context: Context): Boolean {
-        val defaultValue = true
+        val defaultValue = false
         return getBooleanViaProvider(PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE, defaultValue)
     }
 
