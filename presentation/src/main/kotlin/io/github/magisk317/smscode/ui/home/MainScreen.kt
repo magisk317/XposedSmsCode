@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Cottage
+import androidx.compose.material.icons.rounded.Settings
 import io.github.magisk317.uikit.surface.AppIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -98,11 +102,24 @@ fun MainScreen(
     // currentBackStackEntryAsState emits its first value.
     val currentRouteKey = navBackStackEntry?.destination?.route ?: navController.currentDestination?.route
 
+    val miuix = currentUiKitStyle() == UiKitStyle.Miuix
     val tabs = listOf(
-        MainTabSpec(stringResource(R.string.tab_overview), Icons.Default.Home),
-        MainTabSpec(stringResource(R.string.tab_blacklist), Icons.Default.Widgets),
-        MainTabSpec(stringResource(R.string.tab_records), Icons.Default.History),
-        MainTabSpec(stringResource(R.string.tab_settings), Icons.Default.Settings),
+        MainTabSpec(
+            stringResource(R.string.tab_overview),
+            if (miuix) Icons.Rounded.Cottage else Icons.Default.Home,
+        ),
+        MainTabSpec(
+            stringResource(R.string.tab_blacklist),
+            if (miuix) Icons.Rounded.Apps else Icons.Default.Widgets,
+        ),
+        MainTabSpec(
+            stringResource(R.string.tab_records),
+            if (miuix) Icons.AutoMirrored.Rounded.Article else Icons.Default.History,
+        ),
+        MainTabSpec(
+            stringResource(R.string.tab_settings),
+            if (miuix) Icons.Rounded.Settings else Icons.Default.Settings,
+        ),
     )
     val tabRoutes = remember { MainTopLevelPage.entries.map { it.route } }
 
@@ -359,7 +376,6 @@ fun MainScreen(
     val currentBottomPaddingCallback by rememberUpdatedState(onBottomOverlayPaddingChanged)
     val lastReportedBottomPadding = remember { arrayOfNulls<Dp>(1) }
 
-    val miuix = currentUiKitStyle() == UiKitStyle.Miuix
     val pager: @Composable () -> Unit = {
         PagerTabScaffold(
             tabs = tabs,
