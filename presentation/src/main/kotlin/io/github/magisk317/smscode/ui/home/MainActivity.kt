@@ -9,7 +9,7 @@ import org.koin.compose.koinInject
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,7 +65,7 @@ import io.github.magisk317.uikit.text.AppText
 import io.github.magisk317.uikit.theme.AppColorRole
 import io.github.magisk317.uikit.theme.appColor
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private val prefsAccess: UiPrefsAccess by inject()
     private val playUpdateDelegate: PlayUpdateDelegate by lazy { FlavorPlayUpdateDelegate() }

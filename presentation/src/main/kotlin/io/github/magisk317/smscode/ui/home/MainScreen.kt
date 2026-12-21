@@ -40,7 +40,6 @@ import io.github.magisk317.smscode.ui.nav.MainRoutePagerSynchronizer
 import io.github.magisk317.smscode.ui.nav.MainTopLevelPage
 import io.github.magisk317.smscode.ui.nav.RecordSwipeGestureArbitrator
 import io.github.magisk317.smscode.ui.nav.SmsCodeDetailPage
-import io.github.magisk317.smscode.ui.nav.canPublishSettledPage
 import io.github.magisk317.smscode.ui.nav.navigateDetail
 import io.github.magisk317.smscode.ui.nav.navigateTopLevel
 import io.github.magisk317.smscode.ui.nav.smsCodeDetailDestinations
@@ -71,6 +70,9 @@ private const val MAIN_PAGE_COUNT = 4
 private const val RECORDS_PAGE_INDEX = 2
 private const val NAVIGATION_EVENT_NAME = "ui.navigation"
 private const val NAVIGATION_LOG_TAG = "NavigationPerf"
+
+/** Tag for tab/pager synchronization diagnostics (mirrors the MiPush manager). */
+private const val NAV_DIAG_TAG = "NavDiag"
 private const val NAVIGATION_REPORT_INTERVAL = 8
 private const val MAX_EMITTED_PERFORMANCE_TOKENS = 256
 
@@ -95,7 +97,6 @@ fun MainScreen(
 ) {
     val appConfigViewModel: AppConfigViewModel = koinViewModel()
     val themeViewModel: SettingsViewModel = koinViewModel()
-    val cloudBackupViewModel: CloudBackupShellViewModel = koinViewModel()
     val chromeThemeState by themeViewModel.themeState.collectAsStateWithLifecycle()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     // When a style change remounts the pager, the controller already has a destination before
@@ -160,7 +161,12 @@ fun MainScreen(
     var activePerformanceToken by remember { mutableStateOf<NavigationTransitionToken?>(null) }
     var pendingPerformanceInput by remember { mutableStateOf<NavigationInput?>(null) }
     var pendingPerformanceTargetPage by remember { mutableStateOf<Int?>(null) }
-    var reconciledRouteKey by remember { mutableStateOf<String?>(null) }
+    var routePagerReconciled by remember { mutableStateOf(false) }
+    var lastDispatchedRoute by remember { mutableStateOf<String?>(null) }
+    // A detail route stacked over a tab branch (theme, backup, ...) must not let a settled-page
+    // callback rewrite the route; returning from one is handled by the detail-return snap below.
+    var wasDetailRoute by remember { mutableStateOf(false) }
+    val navLog = remember { NavDiagnostics() }
     val isTopLevelRoute = currentRouteKey != null && currentRouteKey in tabRoutes
     val routePage = MainTopLevelPage.fromRoute(currentRouteKey)
 
@@ -300,32 +306,55 @@ fun MainScreen(
             }
         }
     }
-    // A route-key generation prevents an old settled page from overwriting a newly arrived route
-    // before route -> pager reconciliation has observed it.
+    LaunchedEffect(currentRouteKey) {
+        val landingPage = if (isTopLevelRoute) routePage else null
+        val isDetailRoute = routePage != null && !isTopLevelRoute
+        if (wasDetailRoute && !isDetailRoute && landingPage != null) {
+            // Back from a detail page (theme, backup, ...): the popped route is authoritative
+            // again, and the pager must be snapped there synchronously. An animated pager can
+            // lag one settle behind the popped entry, and a route-only sync then leaves pager
+            // and stack out of step - the tab shows one page while back exits from another.
+            navLog.event(
+                "detail-return snap page=${landingPage.name} current=${pagerState.pagerState.currentPage} " +
+                    "settled=${pagerState.pagerState.settledPage}",
+            )
+            if (pagerState.pagerState.currentPage != landingPage.index) {
+                pagerState.scrollToPage(landingPage.index)
+            }
+            routePagerSynchronizer.notifyTargetPage(landingPage)
+            routePagerReconciled = true
+        }
+        wasDetailRoute = isDetailRoute
+    }
+    // The only reverse bridge from the pager to the navigation stack. Never navigate while the
+    // pager is still moving: the settled page is what publishes, and only once route -> pager
+    // reconciliation has observed the current route.
     LaunchedEffect(
         pagerState.pagerState.settledPage,
-        pagerState.selectedPage,
-        pagerState.isNavigating,
         isTopLevelRoute,
-        reconciledRouteKey,
-        currentRouteKey,
+        routePagerReconciled,
     ) {
+        if (!isTopLevelRoute) return@LaunchedEffect
+        if (pagerState.isNavigating || !routePagerReconciled) return@LaunchedEffect
+        if (pagerState.pagerState.isScrollInProgress) return@LaunchedEffect
         val settledPage = pagerState.pagerState.settledPage
-        if (!isTopLevelRoute ||
-            !canPublishSettledPage(
-                reconciledRouteKey = reconciledRouteKey,
-                currentRouteKey = currentRouteKey,
-                isNavigating = pagerState.isNavigating,
-                settledPage = settledPage,
-                selectedPage = pagerState.selectedPage,
-            )
-        ) {
-            return@LaunchedEffect
-        }
-        if (routePage?.index == settledPage) return@LaunchedEffect
+        val current = routePage ?: return@LaunchedEffect
+        if (current.index == settledPage) return@LaunchedEffect
+        navLog.event(
+            "settle-publish from=${current.name} to=${MainTopLevelPage.entries[settledPage].name} " +
+                "current=${pagerState.pagerState.currentPage} settled=$settledPage",
+        )
+        routePagerReconciled = false
         navigateToTab(settledPage)
     }
     LaunchedEffect(currentRouteKey, pagerState.isNavigating) {
+        if (currentRouteKey != null && currentRouteKey != lastDispatchedRoute) {
+            lastDispatchedRoute = currentRouteKey
+            navLog.event(
+                "route current=${describeRoute(currentRouteKey)} page=${routePage?.name} " +
+                    "pager=${pagerState.pagerState.settledPage} navigating=${pagerState.isNavigating}",
+            )
+        }
         val targetPage = routePagerSynchronizer.targetPageFor(
             routePage = routePage,
             currentPage = pagerState.pagerState.currentPage,
@@ -336,17 +365,20 @@ fun MainScreen(
                 pendingPerformanceInput = NavigationInput.DEEP_LINK
                 pendingPerformanceTargetPage = targetPage
             }
-            reconciledRouteKey = null
+            routePagerReconciled = false
+            val target = MainTopLevelPage.entries[targetPage]
+            navLog.event("route-sync animateToPage target=${target.name}")
+            routePagerSynchronizer.notifyTargetPage(target)
             pagerState.animateToPage(targetPage)
+            navLog.event("route-sync settled actual=${pagerState.pagerState.settledPage}")
             return@LaunchedEffect
         }
-        val isReconciled = routePagerSynchronizer.isReconciled(
+        routePagerReconciled = routePagerSynchronizer.isReconciled(
             routePage = routePage,
             currentPage = pagerState.pagerState.currentPage,
             isNavigating = pagerState.isNavigating,
         )
-        reconciledRouteKey = currentRouteKey.takeIf { isReconciled }
-        if (isReconciled && pendingPerformanceTargetPage == pagerState.pagerState.currentPage) {
+        if (routePagerReconciled && pendingPerformanceTargetPage == pagerState.pagerState.currentPage) {
             pendingPerformanceInput = null
             pendingPerformanceTargetPage = null
         }
@@ -387,6 +419,26 @@ fun MainScreen(
             bottomBarBlur = chromeThemeState.bottomBarBlur,
             bottomBarBackdrop = chromeThemeState.bottomBarBackdrop,
             onTabReselected = ::triggerRefreshForIndex,
+            onTabSelected = { tapped ->
+                val tappedPage = MainTopLevelPage.entries[tapped]
+                navLog.event("tab-tap page=${pagerState.pagerState.currentPage}->$tapped")
+                // Record the intent before anything moves, so a stale route lookup during the
+                // animation cannot bounce the pager back to the page the user is leaving.
+                routePagerSynchronizer.notifyUserIntent(tappedPage)
+                routePagerReconciled = false
+                if (currentRouteKey != tappedPage.route) {
+                    navLog.event(
+                        "tab-tap navigate current=${describeRoute(navController.currentDestination?.route)}" +
+                            " target=${tappedPage.name}",
+                    )
+                    navController.navigateTopLevel(tappedPage.route)
+                }
+                if (pagerState.pagerState.currentPage != tapped) {
+                    routePagerSynchronizer.notifyTargetPage(tappedPage)
+                    pagerState.animateToPage(tapped)
+                    navLog.event("tab-tap settled actual=${pagerState.pagerState.settledPage}")
+                }
+            },
             pagerVisible = miuix || isTopLevelRoute,
                 onChromeTransition = { transition ->
                     if (transition.targetPage != transition.settledPage) {
@@ -480,8 +532,8 @@ fun MainScreen(
                         LocalThemeSettingsNavigation provides {
                             navController.navigateDetail(AppDestinations.THEME_SETTINGS)
                         },
-                        LocalCloudBackupNavigation provides {
-                            navController.navigateDetail(AppDestinations.CLOUD_BACKUP)
+                        LocalSettingsDetailNavigation provides { route ->
+                            navController.navigateDetail(route)
                         },
                     ) {
                         ComposeSettingsScreen(
@@ -511,11 +563,26 @@ fun MainScreen(
                 appBlockRefreshTrigger = appBlockRefreshTrigger,
                 scrollChromeState = pageScrollChromeState,
                 themeViewModel = themeViewModel,
-                cloudBackupViewModel = cloudBackupViewModel,
                 onPageDataReady = { cacheHit ->
                     recordPageDataReady(MainTopLevelPage.APP_BLOCK.index, cacheHit)
                 },
             )
         }
     }
+}
+
+/** Monotonic, tagged diagnostics for the tab/pager synchronization (mirrors the MiPush manager). */
+private class NavDiagnostics {
+    private var sequence = 0
+
+    fun event(message: String) {
+        Timber.tag(NAV_DIAG_TAG).d("#%d %s", sequence++, message)
+    }
+}
+
+/** Renders a route for diagnostics, keeping parameterized arguments out of the log line. */
+private fun describeRoute(route: String?): String = when {
+    route == null -> "null"
+    '/' in route -> route.substringBefore('/')
+    else -> route
 }

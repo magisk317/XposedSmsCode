@@ -59,11 +59,18 @@ dependencies {
     implementation(project(":magisk-xposed-kit:runtime"))
     implementation(project(":magisk-xposed-kit:diagnostics"))
     implementation(project(":magisk-xposed-kit:permission"))
+    // Root `-t` pm install / third-party installer / session fallback used by
+    // the sideload install-handoff relay for testOnly CI debug packages.
+    implementation(project(":magisk-xposed-kit:install"))
     implementation(project(":smscode-core:domain"))
     implementation(project(":smscode-core:rule"))
     implementation(project(":smscode-core:runtime"))
     implementation(project(":smscode-core:db"))
     implementation(libs.androidx.core.ktx)
+    // AppCompatDelegate.setApplicationLocales (in-app language switch) and the
+    // AppCompatActivity locale backport for API < 33; the app theme has been
+    // Theme.AppCompat.DayNight since long before this dependency was declared.
+    implementation(libs.androidx.appcompat)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.material.icons.core)
     implementation(libs.androidx.material.icons.extended)
