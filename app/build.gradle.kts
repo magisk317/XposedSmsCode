@@ -155,6 +155,11 @@ dependencies {
     implementation(libs.koin.compose.viewmodel)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.collections.immutable)
+
+    // R8-only classpath shim: kotlinx-datetime 0.9.x calls
+    // java.time.zone.ZoneRulesProvider.getVersions(), a JDK-internal class that
+    // android.jar does not expose. compileOnly keeps it out of the APK.
+    compileOnly(files(rootProject.file("gradle/r8-shim/java-time-zone-shim.jar")))
 }
 
 val verifyNoLocalVerificationEngine = tasks.register("verifyNoLocalVerificationEngine") {
