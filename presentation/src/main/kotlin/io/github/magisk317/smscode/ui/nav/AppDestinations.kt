@@ -47,8 +47,23 @@ object AppDestinations {
     /** Detail: theme settings. */
     const val THEME_SETTINGS = "theme_settings"
 
-    /** Detail: cloud backup settings. */
-    const val CLOUD_BACKUP = "cloud_backup"
+    /** Detail: SMS recognition (code parsing, SIM notes, notification behaviour). */
+    const val SMS_RECOGNITION = "sms_recognition"
+
+    /** Detail: blacklist interception rules and the hit log entry. */
+    const val SMS_INTERCEPT = "sms_intercept"
+
+    /** Detail: accessibility auto-input behaviour. */
+    const val AUTO_INPUT = "auto_input"
+
+    /** Detail: experimental risk switches. */
+    const val EXPERIMENTAL = "experimental"
+
+    /** Detail: about & updates (update channel, runtime logs, privacy). */
+    const val ABOUT_UPDATES = "about_updates"
+
+    /** Detail: local backup, restore and the cloud-backup entry behind one home row. */
+    const val BACKUP_RESTORE = "backup_restore"
 }
 
 /** Navigation argument definitions for the parameterized destinations above. */

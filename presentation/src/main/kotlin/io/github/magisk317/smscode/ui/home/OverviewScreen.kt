@@ -349,35 +349,33 @@ fun StatusCard(
     } else {
         stringResource(id = R.string.status_module_not_activated)
     }
-    val activateHint = if (!isEnabled) {
-        stringResource(id = R.string.status_activate_hint)
+    val summaryText = if (isEnabled) {
+        stringResource(id = R.string.status_service_connected)
     } else {
-        null
+        stringResource(id = R.string.status_activate_hint)
     }
 
-    // Miuix hero card adopts the KernelSU-style oversized corner check mark shared via ui-kit
-    // (MiPush OverviewMiuix lineage). The auth state (mobile automation entitlement) drives the
-    // pass branch: entitled shows the check mark, everything else shows the error mark; a single
-    // tap opens the entitlement page while entitlement is missing.
+    // Miuix hero card adopts the KernelSU-style oversized corner check mark shared via ui-kit.
+    // The module status drives the pass branch; diagnostics are revealed by the shared 5-tap
+    // gesture and there is no single-tap navigation.
     if (currentUiKitStyle() == UiKitStyle.Miuix) {
         val resolvedOnClick = rememberStatusCardClickHandler(
-            isEntitled = true,
             onDiagnosticsToggle = onDiagnosticsToggle,
         )
         MiuixStatusCheckCard(
             passed = isEnabled,
             title = moduleStatusText,
             badge = "",
-            summary = activateHint,
+            summary = summaryText,
             diagnostics = if (showDiagnostics) diagnostics else emptyList(),
-            onClick = { resolvedOnClick?.invoke() },
+            onClick = resolvedOnClick,
         )
         return
     }
 
     StatusHeroCard(
         title = moduleStatusText,
-        summary = activateHint,
+        summary = summaryText,
         icon = if (isEnabled) Icons.Default.CheckCircle else Icons.Default.Warning,
         highlighted = isEnabled,
         diagnostics = if (showDiagnostics) diagnostics else emptyList(),

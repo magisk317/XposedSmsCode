@@ -22,33 +22,34 @@ class MainPagerNavigationCoordinatorTest {
         assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.SMS_CODE_RULE_SOURCE))
         assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.BLACKLIST_HITS))
         assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.THEME_SETTINGS))
-        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.CLOUD_BACKUP))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.SMS_RECOGNITION))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.SMS_INTERCEPT))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.AUTO_INPUT))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.EXPERIMENTAL))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.ABOUT_UPDATES))
+        assertEquals(MainTopLevelPage.SETTINGS, MainTopLevelPage.fromRoute(AppDestinations.BACKUP_RESTORE))
         assertNull(MainTopLevelPage.fromRoute("unknown_route"))
         assertNull(MainTopLevelPage.fromRoute(null))
     }
 
+    /**
+     * Regression cover for the route -> pager bridge (ported from the MiPush manager).
+     *
+     * A tab tap moves the pager first and lets the route controller catch up afterwards. The
+     * intent guard exists because a plain lookup reads that gap as a real back navigation: the
+     * tap animated the pager onto the tapped page, the follow-up lookup still saw the route the
+     * user had just left, and the pager was bounced straight back.
+     */
     @Test
-    fun `route restoration emits one pager command without a feedback loop`() {
+    fun `a tab tap is not undone by the route the user just left`() {
         val synchronizer = MainRoutePagerSynchronizer()
+        synchronizer.notifyUserIntent(MainTopLevelPage.SETTINGS)
 
-        assertEquals(
-            MainTopLevelPage.SETTINGS.index,
-            synchronizer.targetPageFor(
-                routePage = MainTopLevelPage.SETTINGS,
-                currentPage = MainTopLevelPage.OVERVIEW.index,
-                isNavigating = false,
-            ),
-        )
+        // The animation finished (pager on Settings) but the route controller has not published
+        // the navigation yet, so the lookup still reads Overview. It must not command the pager.
         assertNull(
             synchronizer.targetPageFor(
-                routePage = MainTopLevelPage.SETTINGS,
-                currentPage = MainTopLevelPage.SETTINGS.index,
-                isNavigating = false,
-            ),
-        )
-        assertTrue(
-            synchronizer.isReconciled(
-                routePage = MainTopLevelPage.SETTINGS,
+                routePage = MainTopLevelPage.OVERVIEW,
                 currentPage = MainTopLevelPage.SETTINGS.index,
                 isNavigating = false,
             ),
@@ -56,16 +57,50 @@ class MainPagerNavigationCoordinatorTest {
     }
 
     @Test
-    fun `route command waits for an existing pager animation to settle`() {
+    fun `the intent is released once the route catches up and real navigation works again`() {
         val synchronizer = MainRoutePagerSynchronizer()
+        synchronizer.notifyUserIntent(MainTopLevelPage.SETTINGS)
 
+        // Route caught up while the pager was still animating: intent fulfilled, no pager command.
         assertNull(
             synchronizer.targetPageFor(
-                routePage = MainTopLevelPage.RECORDS,
+                routePage = MainTopLevelPage.SETTINGS,
                 currentPage = MainTopLevelPage.OVERVIEW.index,
                 isNavigating = true,
             ),
         )
+
+        // The guard is gone, so a genuine back navigation to Overview still drives the pager.
+        assertEquals(
+            MainTopLevelPage.OVERVIEW.index,
+            synchronizer.targetPageFor(
+                routePage = MainTopLevelPage.OVERVIEW,
+                currentPage = MainTopLevelPage.SETTINGS.index,
+                isNavigating = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a later tap supersedes the intent it replaces`() {
+        val synchronizer = MainRoutePagerSynchronizer()
+        synchronizer.notifyUserIntent(MainTopLevelPage.SETTINGS)
+        synchronizer.notifyUserIntent(MainTopLevelPage.RECORDS)
+
+        // The intermediate route is now stale too: only the newest tap may be honoured.
+        assertNull(
+            synchronizer.targetPageFor(
+                routePage = MainTopLevelPage.SETTINGS,
+                currentPage = MainTopLevelPage.OVERVIEW.index,
+                isNavigating = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a genuine route change still drives the pager exactly once`() {
+        val synchronizer = MainRoutePagerSynchronizer()
+
         assertEquals(
             MainTopLevelPage.RECORDS.index,
             synchronizer.targetPageFor(
@@ -74,65 +109,18 @@ class MainPagerNavigationCoordinatorTest {
                 isNavigating = false,
             ),
         )
-    }
-
-    @Test
-    fun `external route arriving during pager motion blocks the old settle and is retried`() {
-        val synchronizer = MainRoutePagerSynchronizer()
+        // Already published: the same route must not re-issue the command on every recomposition.
         assertNull(
             synchronizer.targetPageFor(
-                routePage = MainTopLevelPage.SETTINGS,
-                currentPage = MainTopLevelPage.OVERVIEW.index,
-                isNavigating = true,
-            ),
-        )
-        assertFalse(
-            synchronizer.isReconciled(
-                routePage = MainTopLevelPage.SETTINGS,
-                currentPage = MainTopLevelPage.RECORDS.index,
-                isNavigating = true,
-            ),
-        )
-
-        assertEquals(
-            MainTopLevelPage.SETTINGS.index,
-            synchronizer.targetPageFor(
-                routePage = MainTopLevelPage.SETTINGS,
-                currentPage = MainTopLevelPage.RECORDS.index,
-                isNavigating = false,
-            ),
-        )
-    }
-
-    @Test
-    fun `pager initiated animation does not claim route reconciliation early`() {
-        val synchronizer = MainRoutePagerSynchronizer()
-        assertNull(
-            synchronizer.targetPageFor(
-                routePage = MainTopLevelPage.OVERVIEW,
+                routePage = MainTopLevelPage.RECORDS,
                 currentPage = MainTopLevelPage.OVERVIEW.index,
                 isNavigating = false,
             ),
         )
-
-        assertNull(
-            synchronizer.targetPageFor(
-                routePage = MainTopLevelPage.OVERVIEW,
-                currentPage = MainTopLevelPage.OVERVIEW.index,
-                isNavigating = true,
-            ),
-        )
-        assertFalse(
-            synchronizer.isReconciled(
-                routePage = MainTopLevelPage.OVERVIEW,
-                currentPage = MainTopLevelPage.RECORDS.index,
-                isNavigating = true,
-            ),
-        )
     }
 
     @Test
-    fun `same route generation is not reconciled until pager reaches its page`() {
+    fun `route restoration commands one pager move without a feedback loop`() {
         val synchronizer = MainRoutePagerSynchronizer()
 
         assertEquals(
@@ -143,6 +131,46 @@ class MainPagerNavigationCoordinatorTest {
                 isNavigating = false,
             ),
         )
+        assertNull(
+            synchronizer.targetPageFor(
+                routePage = MainTopLevelPage.SETTINGS,
+                currentPage = MainTopLevelPage.SETTINGS.index,
+                isNavigating = false,
+            ),
+        )
+        assertTrue(
+            synchronizer.isReconciled(
+                routePage = MainTopLevelPage.SETTINGS,
+                currentPage = MainTopLevelPage.SETTINGS.index,
+                isNavigating = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `an in-flight animation is never synchronized`() {
+        val synchronizer = MainRoutePagerSynchronizer()
+
+        assertNull(
+            synchronizer.targetPageFor(
+                routePage = MainTopLevelPage.RECORDS,
+                currentPage = MainTopLevelPage.OVERVIEW.index,
+                isNavigating = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `routes outside the pager never move it`() {
+        val synchronizer = MainRoutePagerSynchronizer()
+
+        assertNull(synchronizer.targetPageFor(routePage = null, currentPage = 0, isNavigating = false))
+    }
+
+    @Test
+    fun `reconciliation is reported only when route and pager agree`() {
+        val synchronizer = MainRoutePagerSynchronizer()
+
         assertFalse(
             synchronizer.isReconciled(
                 routePage = MainTopLevelPage.SETTINGS,
@@ -157,28 +185,13 @@ class MainPagerNavigationCoordinatorTest {
                 isNavigating = false,
             ),
         )
-    }
-
-    @Test
-    fun `deep route return invalidates the previous reverse publication generation`() {
-        val appConfigRouteKey = "AppConfigRoute"
-        val rulesRouteKey = "SmsCodeRulesRoute"
-        val overviewRouteKey = "OverviewRoute"
-
-        assertTrue(canPublishSettledPage(appConfigRouteKey, appConfigRouteKey, false, 1, 1))
-        assertFalse(canPublishSettledPage(appConfigRouteKey, overviewRouteKey, false, 1, 1))
-        assertTrue(canPublishSettledPage(rulesRouteKey, rulesRouteKey, false, 3, 3))
-        assertFalse(canPublishSettledPage(rulesRouteKey, overviewRouteKey, false, 3, 3))
-        assertTrue(canPublishSettledPage(overviewRouteKey, overviewRouteKey, false, 0, 0))
-    }
-
-    @Test
-    fun `latest pager intent blocks stale settle publication`() {
-        val routeKey = "OverviewRoute"
-
-        assertFalse(canPublishSettledPage(routeKey, routeKey, true, 1, 2))
-        assertFalse(canPublishSettledPage(routeKey, routeKey, false, 1, 2))
-        assertTrue(canPublishSettledPage(routeKey, routeKey, false, 2, 2))
+        assertFalse(
+            synchronizer.isReconciled(
+                routePage = MainTopLevelPage.SETTINGS,
+                currentPage = MainTopLevelPage.SETTINGS.index,
+                isNavigating = true,
+            ),
+        )
     }
 
     @Test

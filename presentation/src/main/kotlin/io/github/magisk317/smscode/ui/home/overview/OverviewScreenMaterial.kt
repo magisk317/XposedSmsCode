@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +35,6 @@ import io.github.magisk317.uikit.surface.DoubleTapToTopOverlay
 import io.github.magisk317.uikit.surface.OverviewAppInfoCard
 import io.github.magisk317.uikit.surface.OverviewDeviceInfoCard
 import io.github.magisk317.uikit.surface.OverviewLinksCard
-import io.github.magisk317.uikit.surface.ScrollToTopFAB
 import io.github.magisk317.uikit.surface.rememberUiKitGlassTopBar
 import io.github.magisk317.uikit.surface.uiKitSurfaceGlassSample
 import io.github.magisk317.uikit.theme.LocalUiKitSurfaceBlur
@@ -49,8 +47,7 @@ import org.koin.compose.koinInject
  * Expressive/Material implementation of the Overview page. Follows KernelSU
  * `HomeMaterial` and MiPush `OverviewMaterial` composition model: page-owned
  * `Scaffold` + collapsing top app bar driven by `exitUntilCollapsedScrollBehavior`.
- * Quick return-to-top: double-tap the bar title strip or use the FAB that
- * appears once the body has scrolled away from the top.
+ * Quick return-to-top: double-tap the bar title strip.
  */
 @Composable
 internal fun OverviewScreenMaterial(
@@ -61,7 +58,6 @@ internal fun OverviewScreenMaterial(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val scrollScope = rememberCoroutineScope()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 80.dp
 
     val updateController = koinInject<AppUpdateController>()
     val hasUpdate by updateController.hasUpdate.collectAsState()
@@ -129,11 +125,6 @@ internal fun OverviewScreenMaterial(
                         onDonate = actions.onDonate,
                     )
                 }
-                ScrollToTopFAB(
-                    scrollState = scrollState,
-                    visible = true,
-                    extraBottomPadding = bottomPadding,
-                )
             }
         }
         // Transparent double-tap hotspot over the top bar title strip. This

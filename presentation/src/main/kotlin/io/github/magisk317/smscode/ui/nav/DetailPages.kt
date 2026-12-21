@@ -2,13 +2,15 @@ package io.github.magisk317.smscode.ui.nav
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import io.github.magisk317.smscode.presentation.R
 import io.github.magisk317.smscode.ui.home.AppConfigScreen
 import io.github.magisk317.smscode.ui.home.AppConfigViewModel
-import io.github.magisk317.smscode.ui.home.CloudBackupSettingsScreen
-import io.github.magisk317.smscode.ui.home.CloudBackupShellViewModel
+import io.github.magisk317.smscode.ui.home.SettingsDetailScreen
+import io.github.magisk317.smscode.ui.home.SettingsPageMode
 import io.github.magisk317.smscode.ui.home.SettingsViewModel
 import io.github.magisk317.smscode.ui.record.BlacklistHitListScreen
 import io.github.magisk317.smscode.ui.smscoderule.SmsCodeRuleEditorScreen
@@ -32,7 +34,12 @@ internal val smsCodeDetailDestinations = listOf(
     ),
     AppDestination(AppDestinations.SMS_CODE_RULE_SOURCE),
     AppDestination(AppDestinations.THEME_SETTINGS),
-    AppDestination(AppDestinations.CLOUD_BACKUP),
+    AppDestination(AppDestinations.SMS_RECOGNITION),
+    AppDestination(AppDestinations.SMS_INTERCEPT),
+    AppDestination(AppDestinations.AUTO_INPUT),
+    AppDestination(AppDestinations.EXPERIMENTAL),
+    AppDestination(AppDestinations.ABOUT_UPDATES),
+    AppDestination(AppDestinations.BACKUP_RESTORE),
 )
 
 /** Dispatches one retained back-stack entry to its detail screen. */
@@ -44,7 +51,6 @@ internal fun SmsCodeDetailPage(
     appBlockRefreshTrigger: Int,
     scrollChromeState: ScrollChromeState?,
     themeViewModel: SettingsViewModel,
-    cloudBackupViewModel: CloudBackupShellViewModel,
     onPageDataReady: (Boolean) -> Unit,
 ) {
     val currentEntry by navController.currentBackStackEntryAsState()
@@ -77,7 +83,41 @@ internal fun SmsCodeDetailPage(
         )
         AppDestinations.SMS_CODE_RULE_SOURCE -> SmsCodeRuleSourceSettingsScreen(onBack = onBack)
         AppDestinations.THEME_SETTINGS -> ThemeSettingsPage(viewModel = themeViewModel, onBack = onBack)
-        AppDestinations.CLOUD_BACKUP ->
-            CloudBackupSettingsScreen(viewModel = cloudBackupViewModel, onBack = onBack)
+        AppDestinations.SMS_RECOGNITION -> SettingsDetailScreen(
+            mode = SettingsPageMode.Recognition,
+            title = stringResource(R.string.page_settings_sms_recognition_title),
+            viewModel = themeViewModel,
+            onBack = onBack,
+        )
+        AppDestinations.SMS_INTERCEPT -> SettingsDetailScreen(
+            mode = SettingsPageMode.Intercept,
+            title = stringResource(R.string.page_settings_sms_intercept_title),
+            viewModel = themeViewModel,
+            onBack = onBack,
+        )
+        AppDestinations.AUTO_INPUT -> SettingsDetailScreen(
+            mode = SettingsPageMode.AutoInput,
+            title = stringResource(R.string.page_settings_auto_input_title),
+            viewModel = themeViewModel,
+            onBack = onBack,
+        )
+        AppDestinations.EXPERIMENTAL -> SettingsDetailScreen(
+            mode = SettingsPageMode.Experimental,
+            title = stringResource(R.string.page_settings_experimental_title),
+            viewModel = themeViewModel,
+            onBack = onBack,
+        )
+        AppDestinations.ABOUT_UPDATES -> SettingsDetailScreen(
+            mode = SettingsPageMode.AboutUpdates,
+            title = stringResource(R.string.page_settings_diagnostics_title),
+            viewModel = themeViewModel,
+            onBack = onBack,
+        )
+        AppDestinations.BACKUP_RESTORE -> SettingsDetailScreen(
+            mode = SettingsPageMode.BackupRestore,
+            title = stringResource(R.string.page_settings_backup_restore_title),
+            viewModel = themeViewModel,
+            onBack = onBack,
+        )
     }
 }
