@@ -1,6 +1,7 @@
 package io.github.magisk317.smscode.ui.record
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,6 +22,7 @@ import io.github.magisk317.smscode.presentation.R
 import io.github.magisk317.uikit.surface.DoubleTapToTopOverlay
 import io.github.magisk317.uikit.surface.PageScaffoldMiuix
 import io.github.magisk317.uikit.surface.ScrollToTopFAB
+import io.github.magisk317.uikit.surface.UiKitGlassTopBarScope
 import kotlinx.coroutines.launch
 
 /**
@@ -32,6 +34,8 @@ import kotlinx.coroutines.launch
 internal fun BlacklistHitListScreenMiuix(
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
+    pageGlass: UiKitGlassTopBarScope? = null,
+    anchorMenuPopup: (@Composable BoxScope.() -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     listState: LazyListState,
@@ -46,6 +50,7 @@ internal fun BlacklistHitListScreenMiuix(
             actions = actions,
             snackbarHost = snackbarHost,
             floatingActionButton = floatingActionButton,
+            pageGlass = pageGlass,
             content = body,
         )
         DoubleTapToTopOverlay(
@@ -59,5 +64,11 @@ internal fun BlacklistHitListScreenMiuix(
                 .height(64.dp),
         )
         ScrollToTopFAB(listState = listState)
+        // miuix contract: the anchored menu panel composes in the page's root
+        // Box, the same BoxScope that hosts the top-bar trigger button; the
+        // popup lambda is built by the caller.
+        if (anchorMenuPopup != null) {
+            anchorMenuPopup()
+        }
     }
 }

@@ -2,9 +2,9 @@
 
 package io.github.magisk317.smscode.ui.record
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,10 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,10 +64,18 @@ import io.github.magisk317.uikit.surface.AppIcon
 import io.github.magisk317.uikit.surface.AppIconButton
 import io.github.magisk317.uikit.surface.AppPrimaryButton
 import io.github.magisk317.uikit.surface.AppSecondaryButton
+import io.github.magisk317.uikit.surface.AppSwipeToDismissBox
+import io.github.magisk317.uikit.surface.AppSwipeToDismissValue
 import io.github.magisk317.uikit.surface.AppTextButton
-import io.github.magisk317.uikit.surface.GlassAnchorMenu
+import io.github.magisk317.uikit.surface.rememberAppSwipeToDismissState
+import io.github.magisk317.uikit.surface.swipeRevealSurface
+import io.github.magisk317.uikit.surface.GlassAnchorMenuButton
+import io.github.magisk317.uikit.theme.LocalUiKitSurfaceBlur
+import io.github.magisk317.uikit.surface.rememberUiKitGlassTopBar
+import io.github.magisk317.uikit.surface.GlassAnchorMenuPopup
 import io.github.magisk317.uikit.surface.WorkspaceEmptyState
 import io.github.magisk317.uikit.surface.WorkspaceListDivider
+import io.github.magisk317.uikit.surface.rememberGlassAnchorMenuState
 import io.github.magisk317.uikit.theme.AppColorRole
 import io.github.magisk317.uikit.theme.UiKitStyle
 import io.github.magisk317.uikit.theme.appColor
@@ -311,6 +315,15 @@ fun BlacklistHitListScreen(
         }
     }
 
+    val pageGlass = rememberUiKitGlassTopBar()
+    val menuState = rememberGlassAnchorMenuState()
+    val menuIcon: @Composable () -> Unit = {
+        AppIcon(
+            imageVector = Icons.Default.Settings,
+            contentDescription = stringResource(R.string.tab_settings),
+        )
+    }
+
     val actions: @Composable RowScope.() -> Unit = {
         AppIconButton(
             onClick = { showClearDialog = true },
@@ -322,21 +335,33 @@ fun BlacklistHitListScreen(
             )
         }
         if (currentUiKitStyle() == UiKitStyle.Miuix) {
-            var menuOpen by remember { mutableStateOf(false) }
-            val enableRecordsState = rememberPrefBoolean(
-                PrefConst.KEY_ENABLE_SMS_BLACKLIST_HIT_RECORDS,
-                true,
-            )
-            GlassAnchorMenu(
-                show = menuOpen,
-                onShowChange = { menuOpen = it },
-                icon = {
-                    AppIcon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.tab_settings),
-                    )
-                },
+            GlassAnchorMenuButton(state = menuState, icon = menuIcon)
+        } else {
+            AppIconButton(onClick = { showSettingsSheet = true }) {
+                AppIcon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.tab_settings),
+                )
+            }
+        }
+    }
+
+    // miuix contract: the anchored panel composes in the page's root Box —
+    // inside BlacklistHitListScreenMiuix, not next to the top-bar trigger —
+    // so the popup is handed down as a lambda instead of a sibling of the
+    // button. BoxScope-typed because GlassAnchorMenuPopup is a BoxScope
+    // extension (miuix's GlassTransformPopup is one too).
+    val menuPopup: (@Composable BoxScope.() -> Unit)? = if (currentUiKitStyle() == UiKitStyle.Miuix) {
+        {
+            GlassAnchorMenuPopup(
+                state = menuState,
+                icon = menuIcon,
+                backdrop = pageGlass.backdrop.takeIf { LocalUiKitSurfaceBlur.current.usesBackdrop },
                 menu = { dismiss ->
+                    val enableRecordsState = rememberPrefBoolean(
+                        PrefConst.KEY_ENABLE_SMS_BLACKLIST_HIT_RECORDS,
+                        true,
+                    )
                     GlassPopupItem(
                         text = stringResource(R.string.pref_enable_sms_blacklist_hit_records_title),
                         selected = enableRecordsState.value,
@@ -366,20 +391,17 @@ fun BlacklistHitListScreen(
                     )
                 },
             )
-        } else {
-            AppIconButton(onClick = { showSettingsSheet = true }) {
-                AppIcon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.tab_settings),
-                )
-            }
         }
+    } else {
+        null
     }
 
     when (currentUiKitStyle()) {
         UiKitStyle.Miuix -> BlacklistHitListScreenMiuix(
             onBack = onBack,
             actions = actions,
+            pageGlass = pageGlass,
+            anchorMenuPopup = menuPopup,
             listState = listState,
             body = hitListBody,
         )
@@ -405,7 +427,6 @@ fun BlacklistHitListScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BlacklistHitSwipeItem(
     hit: SmsBlacklistHitRecord,
@@ -413,23 +434,23 @@ private fun BlacklistHitSwipeItem(
     onDelete: (SmsBlacklistHitRecord) -> Unit,
     onClick: () -> Unit,
 ) {
-    val dismissState = rememberSwipeToDismissBoxState()
+    val dismissState = rememberAppSwipeToDismissState()
     LaunchedEffect(dismissState.currentValue) {
-        if (dismissState.currentValue == SwipeToDismissBoxValue.Settled) return@LaunchedEffect
+        if (dismissState.currentValue == AppSwipeToDismissValue.Settled) return@LaunchedEffect
         onDelete(hit)
-        dismissState.reset()
+        dismissState.snapTo(AppSwipeToDismissValue.Settled)
     }
 
-    SwipeToDismissBox(
+    AppSwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = true,
         enableDismissFromEndToStart = true,
-        backgroundContent = {
-            val fromStart = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+        backgroundContent = { direction ->
+            val fromStart = direction == AppSwipeToDismissValue.StartToEnd
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(appColor(AppColorRole.ErrorContainer))
+                    .then(swipeRevealSurface(color = appColor(AppColorRole.ErrorContainer)))
                     .padding(horizontal = 24.dp),
                 contentAlignment = if (fromStart) Alignment.CenterStart else Alignment.CenterEnd,
             ) {

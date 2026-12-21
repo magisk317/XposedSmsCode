@@ -5,6 +5,7 @@ import io.github.magisk317.smscode.ui.home.AppConfigViewModel
 import io.github.magisk317.smscode.ui.home.CloudBackupShellViewModel
 import io.github.magisk317.smscode.ui.home.SettingsViewModel
 import io.github.magisk317.smscode.ui.record.CodeRecordViewModel
+import io.github.magisk317.smscode.ui.update.SmsCodeApkHandoff
 import io.github.magisk317.uikit.update.AppUpdateChecker
 import io.github.magisk317.uikit.update.AppUpdateController
 import io.github.magisk317.uikit.update.AppUpdateDownloader
@@ -85,6 +86,10 @@ val uiModule = module {
                     playOwnsChannel = BuildConfig.HAS_BILLING,
                 )
             },
+            // The sideload install chain belongs to this repo: root `-t` pm install, a named
+            // third-party installer whose Cancel/Failed feeds markHandoffFailed back, session
+            // fallback. Store builds never reach ReadyToInstall, so the hook is inert there.
+            apkHandoff = SmsCodeApkHandoff(context) { get() },
         )
     }
 }
