@@ -113,27 +113,6 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
 
 
-@Composable
-internal fun ExpandableSettingsSection(
-    title: String,
-    summary: String = "",
-    expanded: Boolean,
-    onExpandedChange: () -> Unit,
-    accordionMode: Boolean,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val sectionExpanded = if (accordionMode) expanded else true
-
-    io.github.magisk317.uikit.preference.SectionCard(
-        title = title,
-        summary = summary,
-        accordionMode = accordionMode,
-        sectionExpanded = sectionExpanded,
-        onExpandedChange = onExpandedChange,
-        content = content,
-    )
-}
-
 internal const val AUTO_INPUT_ACCESSIBILITY_SERVICE_CLASS_NAME =
     "io.github.magisk317.smscode.service.AutoInputAccessibilityService"
 
@@ -180,6 +159,7 @@ fun SwitchItem(
     key: String,
     defaultValue: Boolean,
     modifier: Modifier = Modifier,
+    miuixIcon: top.yukonga.miuix.kmp.symbol.VariableSymbol? = null,
     stateOverride: MutableState<Boolean>? = null,
     enabled: Boolean = true,
     onItemClick: (() -> Unit)? = null,
@@ -212,6 +192,7 @@ fun SwitchItem(
             title = title,
             summary = summary,
             checked = checkedState.value,
+            miuixIcon = miuixIcon,
             enabled = enabled,
             modifier = modifier,
             onClick = onItemClick,
@@ -222,6 +203,7 @@ fun SwitchItem(
             title = title,
             summary = summary,
             checked = checkedState.value,
+            miuixIcon = miuixIcon,
             enabled = enabled,
             modifier = modifier,
             onCheckedChange = { toggle(it) },

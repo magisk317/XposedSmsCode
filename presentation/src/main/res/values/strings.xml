@@ -12,7 +12,6 @@
     <!-- general end -->
 
     <!-- preferences general -->
-    <string name="pref_settings_display_mode_title">Accordion mode</string>
     <string name="ui_kit_style_expressive">Expressive</string>
     <string name="ui_kit_style_miuix">Miuix</string>
     <string name="theme_follow_system">Automatic (Follow System)</string>
@@ -333,6 +332,8 @@
     <!-- check update -->
     <string name="check_update_title">Check for updates</string>
     <string name="check_update_summary">Tap to check updates</string>
+    <string name="update_install_handoff_cancelled">Install cancelled</string>
+    <string name="update_install_handoff_failed">The installer reported a failed install</string>
     <string name="settings_track_ci_builds_title">Detect CI builds</string>
     <string name="settings_auto_check_on_start_summary">Check for updates when the app starts. Off means only the manual check runs.</string>
     <string name="settings_auto_check_wifi_only_summary">Restrict the automatic check to Wi-Fi. Cellular never starts a check on its own.</string>
@@ -371,12 +372,8 @@
 
 
 
-    <string name="settings_group_general">General</string>
-    <string name="settings_group_smscode">SMS Code</string>
     <string name="settings_group_auto_input">Auto Input</string>
-    <string name="settings_group_notification">Notification</string>
     <string name="settings_group_experimental">Experimental</string>
-    <string name="settings_group_others">Others</string>
 
     <!-- backup and restore -->
     <string name="dialog_backup_title">Backup Selection</string>
@@ -422,62 +419,32 @@
     <string name="status_diag_none">None</string>
 
     <!-- overview end -->
-    <string name="status_module_activated">Module status: Activated</string>
-    <string name="status_module_not_activated">Module status: Not Activated</string>
+    <string name="status_module_activated">Module activated</string>
+    <string name="status_module_not_activated">Module not activated</string>
+    <string name="status_service_connected">Service: Connected</string>
     <string name="status_activate_hint">Please enable module and scope in LSPosed</string>
     <string name="module_status_active">Activated</string>
     <string name="module_status_inactive">Not Activated</string>
-    <string name="settings_group_general_summary">App behavior, appearance and language</string>
-    <string name="settings_group_smscode_summary">Keywords, code rules, SIM remarks and test tools</string>
+    <string name="page_settings_sms_recognition_title">SMS recognition</string>
+    <string name="page_settings_sms_recognition_summary">Module switch, keywords, rules and alerts</string>
+    <string name="page_settings_sms_intercept_title">SMS interception</string>
+    <string name="page_settings_sms_intercept_summary">Blacklist rules and hit records</string>
+    <string name="page_settings_auto_input_title">Auto input</string>
+    <string name="page_settings_auto_input_summary">Accessibility fill, delays and intervals</string>
+    <string name="page_settings_experimental_title">Experimental</string>
+    <string name="page_settings_experimental_summary">Risky switches for advanced users</string>
+    <string name="page_settings_about_updates_title">About &amp; updates</string>
+    <string name="page_settings_about_updates_summary">Updates, runtime logs and privacy</string>
+    <string name="page_settings_diagnostics_title">Diagnostics</string>
+    <string name="page_settings_backup_restore_title">Backup &amp; restore</string>
+    <string name="page_settings_backup_restore_summary">Local backup, restore and cloud backup</string>
     <string name="settings_group_auto_input_summary">Accessibility auto-fill with delays and intervals</string>
-    <string name="settings_group_notification_summary">Toast, code notification and retention</string>
     <string name="settings_group_experimental_summary">Risky features for advanced users</string>
-    <string name="settings_group_others_summary">Backup, restore, updates and privacy</string>
     <!-- Theme details page (aligned with the MiPush manager) -->
     <string name="pref_theme_details_title">Theme details</string>
     <string name="pref_theme_details_summary">Palette, blur, accent, and layout options</string>
     <string name="settings_home_appearance_title">Appearance</string>
-    <string name="pref_layout_scale_title">Page layout scale</string>
-    <string name="layout_scale_compact">Compact</string>
-    <string name="layout_scale_standard">Standard</string>
-    <string name="layout_scale_comfortable">Comfortable</string>
-    <string name="pref_theme_group_color">Color</string>
-    <string name="pref_monet_title">Monet palette</string>
-    <string name="pref_monet_summary">Generate a complete Material color palette from the selected seed and style.</string>
-    <string name="pref_palette_style_title">Palette style</string>
-    <string name="palette_style_tonal_spot">Tonal Spot</string>
-    <string name="palette_style_neutral">Neutral</string>
-    <string name="palette_style_vibrant">Vibrant</string>
-    <string name="palette_style_expressive">Expressive</string>
-    <string name="palette_style_rainbow">Rainbow</string>
-    <string name="palette_style_fruit_salad">Fruit Salad</string>
-    <string name="palette_style_monochrome">Monochrome</string>
-    <string name="palette_style_fidelity">Fidelity</string>
-    <string name="palette_style_content">Content</string>
-    <string name="pref_color_spec_title">Color specification</string>
-    <string name="color_spec_2021">Material 3 / 2021</string>
-    <string name="color_spec_2025">Material 3 / 2025</string>
-    <string name="pref_surface_blur_title">Surface blur</string>
-    <string name="pref_surface_blur_summary">Blur shared UI surfaces when the device supports RuntimeShader; otherwise use a stable translucent surface.</string>
-    <string name="pref_dynamic_color_title">Dynamic colors</string>
-    <string name="pref_dynamic_color_summary">Use the system color palette when no fixed accent is selected.</string>
-    <string name="pref_accent_color_title">Accent color</string>
-    <string name="accent_system">System dynamic</string>
-    <string name="accent_blue">Blue</string>
-    <string name="accent_purple">Purple</string>
-    <string name="accent_green">Green</string>
-    <string name="accent_orange">Orange</string>
-    <string name="accent_rose">Rose</string>
-    <string name="pref_theme_group_navigation">Navigation bar</string>
-    <string name="pref_floating_bottom_bar_title">Floating navigation bar</string>
-    <string name="pref_floating_bottom_bar_summary">Lift the compact navigation bar above the content.</string>
-    <string name="pref_floating_bottom_bar_summary_miuix">Lift the compact navigation bar above the content. Liquid glass is exclusive to the Miuix style; the Expressive floating bar keeps a translucent surface.</string>
-    <string name="pref_bottom_bar_blur_title">Liquid glass</string>
-    <string name="pref_bottom_bar_blur_summary">Refractive blur, gravity-tracked highlights and a drag-follow indicator on the floating bar (Android 13+).</string>
-    <string name="pref_bottom_bar_backdrop_title">Navigation backdrop capture</string>
-    <string name="pref_bottom_bar_backdrop_summary">Capture the page behind the floating bar for a static liquid-glass effect when supported.</string>
     <string name="pref_navigation_badges_title">Navigation badges</string>
-    <string name="pref_navigation_badges_summary">Show badges when a navigation item provides a meaningful status.</string>
     <!-- cloud backup -->
     <string name="pref_cloud_backup_title">Cloud backup</string>
     <string name="pref_cloud_backup_summary">Back up and restore via WebDAV</string>
@@ -495,8 +462,6 @@
     <!-- mark as read (experimental) -->
     <string name="pref_mark_as_read_title">Mark code SMS as read</string>
     <string name="pref_mark_as_read_summary">Automatically mark verification code SMS as read after extraction</string>
-    <string name="pref_notification_listener_title">Notification access</string>
-    <string name="pref_notification_listener_summary">Grant notification access so code SMS notifications can be cleared when mark-as-read is enabled</string>
     <string name="pref_delete_sms_title">Delete code SMS</string>
     <string name="pref_delete_sms_summary">Warning! Code SMS will be deleted if extraction succeeds</string>
     <!-- SMS blacklist + intercept records -->
@@ -549,4 +514,10 @@
     <string name="action_close">Close</string>
     <string name="action_clear_records">Clear</string>
     <string name="action_clear_records_content_description">Clear intercept records</string>
+    <string name="overview_version_info">Version info</string>
+    <string name="overview_device_model">Device model</string>
+    <string name="overview_android_version_api">%1$s (API %2$d)</string>
+    <!-- Backup & restore rows: source chooser summaries -->
+    <string name="local_backup_summary">Local file or WebDAV cloud backup</string>
+    <string name="local_restore_summary">Restore from a local file or the cloud</string>
 </resources>

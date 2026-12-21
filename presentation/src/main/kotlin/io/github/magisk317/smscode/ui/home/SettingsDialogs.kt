@@ -379,7 +379,6 @@ internal data class BackupSelectionFlags(
 )
 
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun BackupDialog(onDismiss: () -> Unit, onConfirm: (BackupSelectionFlags) -> Unit) {
     var checkConfig by remember { mutableStateOf(true) }
     var checkRules by remember { mutableStateOf(true) }
@@ -436,41 +435,33 @@ internal fun BackupDialog(onDismiss: () -> Unit, onConfirm: (BackupSelectionFlag
                 }
             }
         },
+        // The kit dialog owns the button row on both tracks; M3 ButtonGroup renders as a foreign
+        // block inside the Miuix glass card, so plain dual-track text buttons are the contract.
         confirmButton = {
-            ButtonGroup(
-                overflowIndicator = { menuState ->
-                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+            io.github.magisk317.uikit.surface.AppTextButton(
+                text = confirmLabel,
+                onClick = {
+                    onConfirm(
+                        BackupSelectionFlags(
+                            includeConfig = checkConfig,
+                            includeRules = checkRules,
+                            includeRecords = checkRecords,
+                            includeDatabase = checkDatabase,
+                        ),
+                    )
                 },
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                clickableItem(
-                    onClick = onDismiss,
-                    label = cancelLabel,
-                    weight = 1f,
-                )
-                clickableItem(
-                    onClick = {
-                        onConfirm(
-                            BackupSelectionFlags(
-                                includeConfig = checkConfig,
-                                includeRules = checkRules,
-                                includeRecords = checkRecords,
-                                includeDatabase = checkDatabase,
-                            ),
-                        )
-                    },
-                    label = confirmLabel,
-                    weight = 1f,
-                )
-            }
+            )
         },
-        dismissButton = {},
+        dismissButton = {
+            io.github.magisk317.uikit.surface.AppTextButton(
+                text = cancelLabel,
+                onClick = onDismiss,
+            )
+        },
     )
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun RestoreConfirmDialog(onDismiss: () -> Unit, onConfirm: (BackupSelectionFlags) -> Unit) {
     var checkConfig by remember { mutableStateOf(true) }
     var checkRules by remember { mutableStateOf(true) }
@@ -534,40 +525,30 @@ internal fun RestoreConfirmDialog(onDismiss: () -> Unit, onConfirm: (BackupSelec
             }
         },
         confirmButton = {
-            ButtonGroup(
-                overflowIndicator = { menuState ->
-                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+            io.github.magisk317.uikit.surface.AppTextButton(
+                text = confirmLabel,
+                onClick = {
+                    onConfirm(
+                        BackupSelectionFlags(
+                            includeConfig = checkConfig,
+                            includeRules = checkRules,
+                            includeRecords = checkRecords,
+                            includeDatabase = checkDatabase,
+                        ),
+                    )
                 },
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                clickableItem(
-                    onClick = onDismiss,
-                    label = cancelLabel,
-                    weight = 1f,
-                )
-                clickableItem(
-                    onClick = {
-                        onConfirm(
-                            BackupSelectionFlags(
-                                includeConfig = checkConfig,
-                                includeRules = checkRules,
-                                includeRecords = checkRecords,
-                                includeDatabase = checkDatabase,
-                            ),
-                        )
-                    },
-                    label = confirmLabel,
-                    weight = 1f,
-                )
-            }
+            )
         },
-        dismissButton = {},
+        dismissButton = {
+            io.github.magisk317.uikit.surface.AppTextButton(
+                text = cancelLabel,
+                onClick = onDismiss,
+            )
+        },
     )
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun SliderDialog(
     title: String,
     value: Float,
@@ -601,26 +582,17 @@ fun SliderDialog(
             }
         },
         confirmButton = {
-            ButtonGroup(
-                overflowIndicator = { menuState ->
-                    ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                clickableItem(
-                    onClick = onDismiss,
-                    label = cancelLabel,
-                    weight = 1f,
-                )
-                clickableItem(
-                    onClick = { onValueChange(sliderState.value) },
-                    label = confirmLabel,
-                    weight = 1f,
-                )
-            }
+            io.github.magisk317.uikit.surface.AppTextButton(
+                text = confirmLabel,
+                onClick = { onValueChange(sliderState.value) },
+            )
         },
-        dismissButton = {},
+        dismissButton = {
+            io.github.magisk317.uikit.surface.AppTextButton(
+                text = cancelLabel,
+                onClick = onDismiss,
+            )
+        },
     )
 }
 

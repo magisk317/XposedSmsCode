@@ -15,6 +15,7 @@ import io.github.magisk317.smscode.presentation.R
 import io.github.magisk317.smscode.runtime.common.prefs.AppPreferencesDataStore
 import io.github.magisk317.uikit.foundation.LocalSnackbarHostState
 import io.github.magisk317.uikit.preference.AppArrowItem
+import io.github.magisk317.uikit.preference.SectionCard
 import io.github.magisk317.uikit.preference.TextInputDialog
 import kotlinx.coroutines.launch
 
@@ -26,18 +27,10 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun SettingsSmsBlacklistSection(state: SettingsBodyState) {
-    var expandSmsBlacklist by state.expandSmsBlacklist
-    val accordionMode = state.accordionMode
     val settingsViewModel = state.settingsViewModel
     val markPrefsSaved = state.markPrefsSaved
     val blacklistEnabled = rememberPrefBoolean(PrefConst.KEY_ENABLE_SMS_BLACKLIST, false)
-    ExpandableSettingsSection(
-        title = stringResource(id = R.string.pref_sms_blacklist_title),
-        summary = stringResource(id = R.string.pref_enable_sms_blacklist_summary),
-        expanded = expandSmsBlacklist,
-        onExpandedChange = { expandSmsBlacklist = !expandSmsBlacklist },
-        accordionMode = accordionMode.value,
-    ) {
+    SectionCard {
         SwitchItem(
             title = stringResource(id = R.string.pref_enable_sms_blacklist_title),
             summary = stringResource(id = R.string.pref_enable_sms_blacklist_summary),

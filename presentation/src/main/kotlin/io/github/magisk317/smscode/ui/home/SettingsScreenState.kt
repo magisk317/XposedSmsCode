@@ -93,13 +93,6 @@ internal class SettingsBodyState(
     val autoInputAccessibilityEnabled: androidx.compose.runtime.MutableState<Boolean>,
     val settingsDataLoaded: androidx.compose.runtime.MutableState<Boolean>,
     val manualRefreshing: androidx.compose.runtime.MutableState<Boolean>,
-    val expandGeneral: androidx.compose.runtime.MutableState<Boolean>,
-    val expandSmsCode: androidx.compose.runtime.MutableState<Boolean>,
-    val expandAutoInput: androidx.compose.runtime.MutableState<Boolean>,
-    val expandSmsBlacklist: androidx.compose.runtime.MutableState<Boolean>,
-    val expandNotification: androidx.compose.runtime.MutableState<Boolean>,
-    val expandExperimental: androidx.compose.runtime.MutableState<Boolean>,
-    val expandOthers: androidx.compose.runtime.MutableState<Boolean>,
     val launcherIconVisible: androidx.compose.runtime.MutableState<Boolean>,
     val runtimeLogRetentionDays: MutableIntState,
     val analyticsEnabled: androidx.compose.runtime.MutableState<Boolean>,
@@ -169,13 +162,6 @@ internal fun rememberSettingsBodyState(
     var settingsDataLoaded by settingsDataLoadedState
     val manualRefreshingState = remember {mutableStateOf(false)}
     var manualRefreshing by manualRefreshingState
-    val expandGeneral = remember {mutableStateOf(false)}
-    val expandSmsCode = remember {mutableStateOf(false)}
-    val expandAutoInput = remember {mutableStateOf(false)}
-    val expandSmsBlacklist = remember {mutableStateOf(false)}
-    val expandNotification = remember {mutableStateOf(false)}
-    val expandExperimental = remember {mutableStateOf(false)}
-    val expandOthers = remember {mutableStateOf(false)}
     val launcherIconVisible = remember { mutableStateOf(true) }
     val runtimeLogRetentionDaysState = remember {mutableIntStateOf(PrefConst.RUNTIME_LOG_RETENTION_DAYS_DEFAULT)}
     var runtimeLogRetentionDays by runtimeLogRetentionDaysState
@@ -586,13 +572,6 @@ internal fun rememberSettingsBodyState(
         autoInputAccessibilityEnabled = autoInputAccessibilityEnabledState,
         settingsDataLoaded = settingsDataLoadedState,
         manualRefreshing = manualRefreshingState,
-        expandGeneral = expandGeneral,
-        expandSmsCode = expandSmsCode,
-        expandAutoInput = expandAutoInput,
-        expandSmsBlacklist = expandSmsBlacklist,
-        expandNotification = expandNotification,
-        expandExperimental = expandExperimental,
-        expandOthers = expandOthers,
         launcherIconVisible = launcherIconVisible,
         runtimeLogRetentionDays = runtimeLogRetentionDaysState,
         analyticsEnabled = analyticsEnabled,

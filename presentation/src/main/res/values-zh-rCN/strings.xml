@@ -12,7 +12,6 @@
     <!-- general end -->
 
     <!-- preferences general -->
-    <string name="pref_settings_display_mode_title">手风琴模式</string>
     <string name="ui_kit_style_expressive">Expressive</string>
     <string name="ui_kit_style_miuix">Miuix</string>
     <string name="theme_follow_system">自动 (跟随系统)</string>
@@ -325,6 +324,8 @@
     <!-- check update -->
     <string name="check_update_title">检查更新</string>
     <string name="check_update_summary">点击检查更新</string>
+    <string name="update_install_handoff_cancelled">已取消安装</string>
+    <string name="update_install_handoff_failed">安装程序报告安装失败</string>
     <string name="settings_track_ci_builds_title">检测CI构建</string>
     <string name="settings_auto_check_on_start_summary">启动应用时自动检查更新。关闭后只有手动检查会触发。</string>
     <string name="settings_auto_check_wifi_only_summary">自动检查仅在 Wi-Fi 下进行，移动网络不会自行触发检查。</string>
@@ -365,12 +366,8 @@
 
 
 
-    <string name="settings_group_general">通用设置</string>
-    <string name="settings_group_smscode">验证码设置</string>
     <string name="settings_group_auto_input">自动输入</string>
-    <string name="settings_group_notification">通知设置</string>
     <string name="settings_group_experimental">实验性功能</string>
-    <string name="settings_group_others">其他</string>
 
     <!-- backup and restore -->
     <string name="dialog_backup_title">备份选择</string>
@@ -416,62 +413,32 @@
     <string name="status_diag_none">暂无</string>
 
     <!-- overview end -->
-    <string name="status_module_activated">模块激活：已激活</string>
-    <string name="status_module_not_activated">模块激活：未激活</string>
+    <string name="status_module_activated">模块已激活</string>
+    <string name="status_module_not_activated">模块未激活</string>
+    <string name="status_service_connected">服务：已连接</string>
     <string name="status_activate_hint">请尝试在 LSPosed 中激活并勾选作用域</string>
     <string name="module_status_active">已激活</string>
     <string name="module_status_inactive">未激活</string>
-    <string name="settings_group_general_summary">应用行为、外观与语言</string>
-    <string name="settings_group_smscode_summary">关键词、验证码规则、SIM 备注与测试工具</string>
+    <string name="page_settings_sms_recognition_title">验证码识别</string>
+    <string name="page_settings_sms_recognition_summary">模块开关、关键词、规则与通知</string>
+    <string name="page_settings_sms_intercept_title">短信拦截</string>
+    <string name="page_settings_sms_intercept_summary">黑名单规则与拦截记录</string>
+    <string name="page_settings_auto_input_title">自动输入</string>
+    <string name="page_settings_auto_input_summary">无障碍填充、延迟与间隔</string>
+    <string name="page_settings_experimental_title">实验特性</string>
+    <string name="page_settings_experimental_summary">面向高级用户的功能</string>
+    <string name="page_settings_about_updates_title">关于更新</string>
+    <string name="page_settings_about_updates_summary">更新、运行日志与隐私</string>
+    <string name="page_settings_diagnostics_title">诊断日志</string>
+    <string name="page_settings_backup_restore_title">备份与恢复</string>
+    <string name="page_settings_backup_restore_summary">本地备份、恢复与云端备份</string>
     <string name="settings_group_auto_input_summary">无障碍自动填充与延迟间隔</string>
-    <string name="settings_group_notification_summary">Toast、验证码通知与保留时长</string>
     <string name="settings_group_experimental_summary">面向高级用户的风险功能</string>
-    <string name="settings_group_others_summary">备份、恢复、更新与隐私</string>
     <!-- 主题详情页（对齐 MiPush manager） -->
     <string name="pref_theme_details_title">主题详情</string>
     <string name="pref_theme_details_summary">调色板、模糊、强调色与布局选项</string>
     <string name="settings_home_appearance_title">外观</string>
-    <string name="pref_layout_scale_title">页面布局缩放</string>
-    <string name="layout_scale_compact">紧凑</string>
-    <string name="layout_scale_standard">标准</string>
-    <string name="layout_scale_comfortable">舒适</string>
-    <string name="pref_theme_group_color">色彩</string>
-    <string name="pref_monet_title">Monet 调色板</string>
-    <string name="pref_monet_summary">根据种子颜色和样式生成完整的 Material 调色板。</string>
-    <string name="pref_palette_style_title">调色板样式</string>
-    <string name="palette_style_tonal_spot">Tonal Spot</string>
-    <string name="palette_style_neutral">Neutral</string>
-    <string name="palette_style_vibrant">Vibrant</string>
-    <string name="palette_style_expressive">Expressive</string>
-    <string name="palette_style_rainbow">Rainbow</string>
-    <string name="palette_style_fruit_salad">Fruit Salad</string>
-    <string name="palette_style_monochrome">Monochrome</string>
-    <string name="palette_style_fidelity">Fidelity</string>
-    <string name="palette_style_content">Content</string>
-    <string name="pref_color_spec_title">颜色规范</string>
-    <string name="color_spec_2021">Material 3 / 2021</string>
-    <string name="color_spec_2025">Material 3 / 2025</string>
-    <string name="pref_surface_blur_title">表面模糊</string>
-    <string name="pref_surface_blur_summary">设备支持 RuntimeShader 时模糊共享 UI 表面，否则使用稳定的半透明表面。</string>
-    <string name="pref_dynamic_color_title">动态取色</string>
-    <string name="pref_dynamic_color_summary">未选择固定强调色时，使用系统调色板。</string>
-    <string name="pref_accent_color_title">强调色</string>
-    <string name="accent_system">系统动态色</string>
-    <string name="accent_blue">蓝色</string>
-    <string name="accent_purple">紫色</string>
-    <string name="accent_green">绿色</string>
-    <string name="accent_orange">橙色</string>
-    <string name="accent_rose">玫红</string>
-    <string name="pref_theme_group_navigation">导航栏</string>
-    <string name="pref_floating_bottom_bar_title">悬浮导航栏</string>
-    <string name="pref_floating_bottom_bar_summary">让紧凑导航栏悬浮在内容上方。</string>
-    <string name="pref_floating_bottom_bar_summary_miuix">让紧凑导航栏悬浮在内容上方。液态玻璃仅 Miuix 风格可用；Expressive 悬浮栏保持半透明表面。</string>
-    <string name="pref_bottom_bar_blur_title">液态玻璃</string>
-    <string name="pref_bottom_bar_blur_summary">悬浮导航栏的折射模糊、随重力高光与拖拽指示器（需 Android 13+）。</string>
-    <string name="pref_bottom_bar_backdrop_title">导航栏背景捕获</string>
-    <string name="pref_bottom_bar_backdrop_summary">在设备支持时捕获悬浮栏下方页面，呈现静态液态玻璃效果。</string>
     <string name="pref_navigation_badges_title">导航角标</string>
-    <string name="pref_navigation_badges_summary">仅当导航项提供明确状态时显示角标。</string>
     <!-- cloud backup -->
     <string name="pref_cloud_backup_title">云备份</string>
     <string name="pref_cloud_backup_summary">通过 WebDAV 备份与恢复</string>
@@ -489,8 +456,6 @@
     <!-- mark as read (experimental) -->
     <string name="pref_mark_as_read_title">验证码短信标记为已读</string>
     <string name="pref_mark_as_read_summary">提取成功后自动将验证码短信标记为已读</string>
-    <string name="pref_notification_listener_title">通知使用权</string>
-    <string name="pref_notification_listener_summary">标记为已读需要通知使用权，用于同步清除短信应用发出的验证码通知</string>
     <string name="pref_delete_sms_title">验证码短信删除</string>
     <string name="pref_delete_sms_summary">警告：提取成功后验证码短信将被删除</string>
     <string name="pref_sms_blacklist_title">短信黑名单</string>
@@ -542,4 +507,10 @@
     <string name="action_close">关闭</string>
     <string name="action_clear_records">清空</string>
     <string name="action_clear_records_content_description">清空拦截记录</string>
+    <string name="overview_version_info">版本信息</string>
+    <string name="overview_device_model">设备型号</string>
+    <string name="overview_android_version_api">%1$s (API %2$d)</string>
+    <!-- Backup & restore rows: source chooser summaries -->
+    <string name="local_backup_summary">本地文件或 WebDAV 云备份</string>
+    <string name="local_restore_summary">从本地文件或云端恢复</string>
 </resources>

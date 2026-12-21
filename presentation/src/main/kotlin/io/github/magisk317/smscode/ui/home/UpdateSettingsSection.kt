@@ -5,13 +5,12 @@ import androidx.compose.ui.res.stringResource
 import io.github.magisk317.smscode.common.constant.PrefConst
 import io.github.magisk317.smscode.presentation.BuildConfig
 import io.github.magisk317.smscode.presentation.R
-import io.github.magisk317.uikit.preference.AppArrowItem
-import io.github.magisk317.uikit.update.AppUpdateController
 import io.github.magisk317.uikit.update.R as UiKitUpdateR
-import org.koin.compose.koinInject
 
 /**
- * The update rows of the settings shell.
+ * The update-channel switches of the settings shell. The check-for-update row
+ * itself was removed by the diagnostics round (the page keeps only the log
+ * rows); the track switches stay because release builds still configure them.
  *
  * They live here instead of inside `ComposeSettingsScreen` because that file carries a reviewed
  * god-file entry that may not grow: `verifyGodFileLimits` counts exact lines and rejects growth.
@@ -20,13 +19,6 @@ import org.koin.compose.koinInject
  */
 @Composable
 fun UpdateSettingsSection() {
-    val updateController = koinInject<AppUpdateController>()
-    AppArrowItem(
-        title = stringResource(id = R.string.check_update_title),
-        summary = stringResource(id = R.string.check_update_summary),
-    ) {
-        updateController.check(userInitiated = true)
-    }
     if (!BuildConfig.DEBUG && !BuildConfig.IS_CI_BUILD) {
         // Unset falls back to how this build was produced; toggling pins the track explicitly, so
         // `defaultValue` renders that fallback as the state the user sees.

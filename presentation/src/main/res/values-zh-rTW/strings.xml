@@ -12,7 +12,6 @@
     <!-- general end -->
 
     <!-- preferences general -->
-    <string name="pref_settings_display_mode_title">手風琴模式</string>
     <string name="ui_kit_style_expressive">Expressive</string>
     <string name="ui_kit_style_miuix">Miuix</string>
     <string name="theme_follow_system">自動 (隨系統)</string>
@@ -320,6 +319,8 @@
     <!-- check update -->
     <string name="check_update_title">檢查更新</string>
     <string name="check_update_summary">點擊檢查更新</string>
+    <string name="update_install_handoff_cancelled">已取消安裝</string>
+    <string name="update_install_handoff_failed">安裝程式回報安裝失敗</string>
     <string name="settings_track_ci_builds_title">偵測CI建置</string>
     <string name="settings_auto_check_on_start_summary">啟動應用時自動檢查更新。關閉後只有手動檢查會觸發。</string>
     <string name="settings_auto_check_wifi_only_summary">自動檢查僅在 Wi-Fi 下進行，行動網路不會自行觸發檢查。</string>
@@ -359,12 +360,8 @@
 
 
 
-    <string name="settings_group_general">通用設定</string>
-    <string name="settings_group_smscode">驗證碼設定</string>
     <string name="settings_group_auto_input">自動輸入</string>
-    <string name="settings_group_notification">通知設定</string>
     <string name="settings_group_experimental">實驗性功能</string>
-    <string name="settings_group_others">其他</string>
 
     <!-- backup and restore -->
     <string name="dialog_backup_title">備份選擇</string>
@@ -410,15 +407,25 @@
     <string name="status_diag_none">暫無</string>
 
     <!-- overview end -->
-    <string name="status_module_activated">模組啟用：已啟用</string>
-    <string name="status_module_not_activated">模組啟用：未啟用</string>
+    <string name="status_module_activated">模組已啟用</string>
+    <string name="status_module_not_activated">模組未啟用</string>
+    <string name="status_service_connected">服務：已連線</string>
     <string name="status_activate_hint">請嘗試在 LSPosed 中啟用並勾選作用域</string>
-    <string name="settings_group_general_summary">應用程式行為、外觀與語言</string>
-    <string name="settings_group_smscode_summary">關鍵詞、驗證碼規則、SIM 備註與測試工具</string>
+    <string name="page_settings_sms_recognition_title">驗證碼識別</string>
+    <string name="page_settings_sms_recognition_summary">模組開關、關鍵詞、規則與通知</string>
+    <string name="page_settings_sms_intercept_title">簡訊攔截</string>
+    <string name="page_settings_sms_intercept_summary">黑名單規則與攔截紀錄</string>
+    <string name="page_settings_auto_input_title">自動輸入</string>
+    <string name="page_settings_auto_input_summary">無障礙填充、延遲與間隔</string>
+    <string name="page_settings_experimental_title">實驗特性</string>
+    <string name="page_settings_experimental_summary">面向高級用戶的功能</string>
+    <string name="page_settings_about_updates_title">關於更新</string>
+    <string name="page_settings_about_updates_summary">更新、執行日誌與隱私</string>
+    <string name="page_settings_diagnostics_title">診斷日誌</string>
+    <string name="page_settings_backup_restore_title">備份與恢復</string>
+    <string name="page_settings_backup_restore_summary">本機備份、還原與雲端備份</string>
     <string name="settings_group_auto_input_summary">無障礙自動填入與延遲間隔</string>
-    <string name="settings_group_notification_summary">Toast、驗證碼通知與保留時長</string>
     <string name="settings_group_experimental_summary">進階使用者適用的風險功能</string>
-    <string name="settings_group_others_summary">備份、還原、更新與隱私</string>
     <!-- cloud backup -->
     <string name="pref_cloud_backup_title">雲端備份</string>
     <string name="pref_cloud_backup_summary">透過 WebDAV 備份與還原</string>
@@ -436,8 +443,6 @@
     <!-- mark as read (experimental) -->
     <string name="pref_mark_as_read_title">驗證碼簡訊標記為已讀</string>
     <string name="pref_mark_as_read_summary">擷取成功後自動將驗證碼簡訊標記為已讀</string>
-    <string name="pref_notification_listener_title">通知使用權限</string>
-    <string name="pref_notification_listener_summary">標記為已讀需要通知使用權限，用於同步清除簡訊應用發出的驗證碼通知</string>
     <string name="pref_delete_sms_title">驗證碼簡訊刪除</string>
     <string name="pref_delete_sms_summary">警告：擷取成功後驗證碼簡訊將被刪除</string>
     <string name="pref_sms_blacklist_title">簡訊黑名單</string>
@@ -489,4 +494,10 @@
     <string name="action_close">關閉</string>
     <string name="action_clear_records">清空</string>
     <string name="action_clear_records_content_description">清空攔截記錄</string>
+    <string name="overview_version_info">版本資訊</string>
+    <string name="overview_device_model">裝置型號</string>
+    <string name="overview_android_version_api">%1$s (API %2$d)</string>
+    <!-- Backup & restore rows: source chooser summaries -->
+    <string name="local_backup_summary">本機檔案或 WebDAV 雲端備份</string>
+    <string name="local_restore_summary">從本機檔案或雲端還原</string>
 </resources>

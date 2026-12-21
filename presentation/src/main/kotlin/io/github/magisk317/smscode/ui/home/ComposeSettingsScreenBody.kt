@@ -48,6 +48,7 @@ internal fun ComposeSettingsScreenBody(
     onExit: () -> Unit = {},
     listPadding: PaddingValues,
     scrollModifier: Modifier,
+    pageMode: SettingsPageMode = SettingsPageMode.Home,
 ) {
     val state = rememberSettingsBodyState(viewModel = viewModel, onExit = onExit)
     val context = state.context
@@ -69,16 +70,6 @@ internal fun ComposeSettingsScreenBody(
     val isActive = pageRuntime.isActive
     val keepDataActive = pageRuntime.keepDataActive
     val currentOnPageDataReady by rememberUpdatedState(pageRuntime.onPageDataReady)
-
-    val themeState by produceState(
-        initialValue = SettingsViewModel.ThemeState(mode = 0),
-        settingsViewModel,
-        keepDataActive,
-    ) {
-        if (!keepDataActive) return@produceState
-        settingsViewModel.themeState.collect { value = it }
-    }
-    val themeMode = themeState.mode
 
     var isActivated by remember { mutableStateOf(false) }
 
@@ -117,7 +108,6 @@ internal fun ComposeSettingsScreenBody(
                 HookPreferenceMirror.publish(context)
             }
             delay(1000L)
-            isActivated = RuntimeStateStore.isModuleActivated(context)
             autoInputAccessibilityEnabled =
                 supportsAccessibilityAutoInput && isAutoInputAccessibilityServiceEnabled(context)
         }
@@ -206,13 +196,19 @@ internal fun ComposeSettingsScreenBody(
                     verticalArrangement = Arrangement.spacedBy(Const.SPACING_SMALL.dp),
                 ) {
 
-                    SettingsGeneralSection(state)
-                    SettingsSmsCodeSection(state)
-                    SettingsSmsBlacklistSection(state)
-                    SettingsAutoInputSection(state)
-                    SettingsNotificationSection(state)
-                    SettingsExperimentalSection(state)
-                    SettingsOthersSection(state)
+                    when (pageMode) {
+                        SettingsPageMode.Home -> {
+                            SettingsGeneralSection(state)
+                            SettingsFeaturesSection(state)
+                            SettingsAboutUpdatesSection(state)
+                        }
+                        SettingsPageMode.Recognition -> SettingsRecognitionDetailSection(state)
+                        SettingsPageMode.Intercept -> SettingsSmsBlacklistSection(state)
+                        SettingsPageMode.AutoInput -> SettingsAutoInputDetailSection(state)
+                        SettingsPageMode.Experimental -> SettingsExperimentalDetailSection(state)
+                        SettingsPageMode.AboutUpdates -> SettingsAboutUpdatesDetailSection(state)
+                        SettingsPageMode.BackupRestore -> SettingsBackupRestoreDetailSection(state)
+                    }
 
                     Spacer(modifier = Modifier.height(Const.SPACING_SMALL.dp))
                 }
