@@ -153,18 +153,20 @@ object AutoInputResultHandler {
             )
         }.getOrNull() ?: return@runBlocking
 
+        val telemetry = AutoInputResultProcessor.telemetryOutcome(result)
+
         when (outcome) {
             AutoInputResultProcessor.PersistenceOutcome.UPDATED -> {
                 MagiskOtel.event(
                     name = "auto.input",
                     attributes = mapOf(
-                        "result" to if (result.success) "ok" else "error",
+                        "result" to telemetry.telemetryResult,
                         "duration_ms" to "0",
                         "process" to "app",
                         "stage" to "result_handler",
                         "reason" to "updated",
                     ),
-                    statusOk = result.success,
+                    statusOk = telemetry.statusOk,
                 )
             }
             AutoInputResultProcessor.PersistenceOutcome.STALE -> {
@@ -195,13 +197,13 @@ object AutoInputResultHandler {
                 MagiskOtel.event(
                     name = "auto.input",
                     attributes = mapOf(
-                        "result" to if (result.success) "ok" else "error",
+                        "result" to telemetry.telemetryResult,
                         "duration_ms" to "0",
                         "process" to "app",
                         "stage" to "result_handler",
                         "reason" to "upserted",
                     ),
-                    statusOk = result.success,
+                    statusOk = telemetry.statusOk,
                 )
             }
         }
