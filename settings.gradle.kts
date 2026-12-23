@@ -4,7 +4,8 @@ import org.gradle.api.initialization.resolve.RepositoriesMode
 // the magisk.* convention plugins resolve as artifacts from the magisk-build-logic
 // project's GitLab Maven package registry (public project; anonymous reads need no
 // credentials). Escape hatch for kit-side development: -PbuildLogicSource=true
-// restores the composite build over the gitlink checkout; -PbuildLogicVersion pins
+// restores the composite build over a manual clone of shared/magisk-build-logic
+// placed at build-logic/ (the gitlink itself retired with Wave 0); -PbuildLogicVersion pins
 // a different artifact version for smoke tests.
 pluginManagement {
     // Read inside the block on purpose: pluginManagement is evaluated before the
