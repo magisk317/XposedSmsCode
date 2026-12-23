@@ -32,14 +32,6 @@ beta_selection="$(
     python3 "$selector" --root "$root_dir" --toolkit "$toolkit_dir" --config "$config"
 )"
 required_tasks=(
-  :magisk-xposed-kit:testDebugUnitTest
-  :magisk-xposed-kit:contract:test
-  :magisk-xposed-kit:logging:jvmTest
-  :magisk-xposed-kit:diagnostics:testDebugUnitTest
-  :magisk-xposed-kit:capability:testDebugUnitTest
-  :magisk-xposed-kit:runtime:testDebugUnitTest
-  :magisk-xposed-kit:permission:testDebugUnitTest
-  :magisk-xposed-kit:service:testDebugUnitTest
   :hook:check
   :hook:compileGithubDebugKotlin
   verifyModuleBoundaries

@@ -57,6 +57,7 @@ conscrypt = "2.10.0"
 asm = "9.10.1"
 libxposed-api = "102.0.0"
 libxposed-service = "102.0.0"
+xposed-kit = "1.0.0"
 play-app-update = "2.1.0"
 play-feature-delivery = "2.1.0"
 play-services-auth = "22.0.0"
@@ -150,6 +151,17 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 libsu-core = { module = "com.github.topjohnwu.libsu:core", version.ref = "libsu" }
 libxposed-api = { module = "io.github.libxposed:api", version.ref = "libxposed-api" }
 libxposed-service = { module = "io.github.libxposed:service", version.ref = "libxposed-service" }
+xposed-kit = { module = "io.github.magisk317.kit:xposed-kit", version.ref = "xposed-kit" }
+xposed-contract = { module = "io.github.magisk317.kit:xposed-contract", version.ref = "xposed-kit" }
+xposed-logging = { module = "io.github.magisk317.kit:xposed-logging", version.ref = "xposed-kit" }
+xposed-diagnostics = { module = "io.github.magisk317.kit:xposed-diagnostics", version.ref = "xposed-kit" }
+xposed-capability = { module = "io.github.magisk317.kit:xposed-capability", version.ref = "xposed-kit" }
+xposed-runtime = { module = "io.github.magisk317.kit:xposed-runtime", version.ref = "xposed-kit" }
+xposed-permission = { module = "io.github.magisk317.kit:xposed-permission", version.ref = "xposed-kit" }
+xposed-service = { module = "io.github.magisk317.kit:xposed-service", version.ref = "xposed-kit" }
+xposed-backup = { module = "io.github.magisk317.kit:xposed-backup", version.ref = "xposed-kit" }
+xposed-backup-webdav = { module = "io.github.magisk317.kit:xposed-backup-webdav", version.ref = "xposed-kit" }
+xposed-install = { module = "io.github.magisk317.kit:xposed-install", version.ref = "xposed-kit" }
 markdown = { module = "org.jetbrains:markdown", version.ref = "markdown" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }

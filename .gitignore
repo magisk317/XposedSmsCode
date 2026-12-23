@@ -75,3 +75,9 @@ fastlane/readme.md
 venv/
 __pycache__/
 *.py[cod]
+
+# -------------------------------------------------------------------------
+# Artifact-first escape hatch clones (-PbuildLogicSource / -PkitSource)
+# -------------------------------------------------------------------------
+/build-logic/
+/magisk-xposed-kit/

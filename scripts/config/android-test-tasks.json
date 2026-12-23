@@ -15,10 +15,7 @@
     ":smscode-core:verification:detekt",
     ":smscode-core:verification:test",
     ":smscode-core:verification-runtime:testDebugUnitTest",
-    ":smscode-core:rule:test",
-    ":magisk-xposed-kit:testDebugUnitTest",
-    ":magisk-xposed-kit:logging:jvmTest",
-    ":magisk-xposed-kit:diagnostics:testDebugUnitTest",
+    ":smscode-core:rule:jvmTest",
     ":app:compileGithubDebugAndroidTestKotlin",
     ":app:compilePlayDebugAndroidTestKotlin",
     ":presentation:compilePlayDebugUnitTestKotlin",
@@ -28,11 +25,6 @@
     ":app:koverVerifyGithubDebug",
     ":app:koverHtmlReportGithubDebug",
     "verifyModuleBoundaries",
-    ":magisk-xposed-kit:contract:test",
-    ":magisk-xposed-kit:capability:testDebugUnitTest",
-    ":magisk-xposed-kit:runtime:testDebugUnitTest",
-    ":magisk-xposed-kit:permission:testDebugUnitTest",
-    ":magisk-xposed-kit:service:testDebugUnitTest",
     ":hook:check",
     ":hook:compileGithubDebugKotlin",
     "verifyNoGlobalWarningMute"
@@ -112,7 +104,7 @@
         ":smscode-core:verification:detekt",
         ":smscode-core:verification:test",
         ":smscode-core:verification-runtime:testDebugUnitTest",
-        ":smscode-core:rule:test"
+        ":smscode-core:rule:jvmTest"
       ]
     },
     {
@@ -125,21 +117,6 @@
         ":magisk-ui-kit:billing:testDebugUnitTest",
         ":magisk-ui-kit:governance:testGithubDebugUnitTest",
         ":magisk-ui-kit:governance:testPlayDebugUnitTest"
-      ]
-    },
-    {
-      "paths": [
-        "magisk-xposed-kit/*"
-      ],
-      "tasks": [
-        ":magisk-xposed-kit:testDebugUnitTest",
-        ":magisk-xposed-kit:logging:jvmTest",
-        ":magisk-xposed-kit:diagnostics:testDebugUnitTest",
-        ":magisk-xposed-kit:contract:test",
-        ":magisk-xposed-kit:capability:testDebugUnitTest",
-        ":magisk-xposed-kit:runtime:testDebugUnitTest",
-        ":magisk-xposed-kit:permission:testDebugUnitTest",
-        ":magisk-xposed-kit:service:testDebugUnitTest"
       ]
     }
   ]

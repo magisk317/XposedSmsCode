@@ -49,19 +49,19 @@ android {
 }
 
 dependencies {
-    implementation(project(":magisk-xposed-kit:contract"))
+    implementation(libs.xposed.contract)
     implementation(libs.okhttp)
     implementation(project(":runtime"))
     api(project(":magisk-ui-kit"))
     api(project(":magisk-ui-kit:governance"))
     implementation(project(":magisk-ui-kit:backup"))
-    implementation(project(":magisk-xposed-kit:logging"))
-    implementation(project(":magisk-xposed-kit:runtime"))
-    implementation(project(":magisk-xposed-kit:diagnostics"))
-    implementation(project(":magisk-xposed-kit:permission"))
+    implementation(libs.xposed.logging)
+    implementation(libs.xposed.runtime)
+    implementation(libs.xposed.diagnostics)
+    implementation(libs.xposed.permission)
     // Root `-t` pm install / third-party installer / session fallback used by
     // the sideload install-handoff relay for testOnly CI debug packages.
-    implementation(project(":magisk-xposed-kit:install"))
+    implementation(libs.xposed.install)
     implementation(project(":smscode-core:domain"))
     implementation(project(":smscode-core:rule"))
     implementation(project(":smscode-core:runtime"))

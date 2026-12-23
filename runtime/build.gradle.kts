@@ -55,17 +55,17 @@ val magiskIsCiBuild: Boolean = (providers.gradleProperty("isCiBuild").orNull
 }
 
 dependencies {
-    implementation(project(":magisk-xposed-kit:runtime"))
-    implementation(project(":magisk-xposed-kit:contract"))
-    implementation(project(":magisk-xposed-kit"))
-    implementation(project(":magisk-xposed-kit:capability"))
-    implementation(project(":magisk-xposed-kit:runtime"))
-    implementation(project(":magisk-xposed-kit:logging"))
+    implementation(libs.xposed.runtime)
+    implementation(libs.xposed.contract)
+    implementation(libs.xposed.kit)
+    implementation(libs.xposed.capability)
+    implementation(libs.xposed.runtime)
+    implementation(libs.xposed.logging)
     // The cloud backup payload source and provider resolver are runtime API
     // types the app shell composes in DI, so the kit backup modules must stay
     // visible to consumers of this module.
-    api(project(":magisk-xposed-kit:backup"))
-    api(project(":magisk-xposed-kit:backup-webdav"))
+    api(libs.xposed.backup)
+    api(libs.xposed.backup.webdav)
     implementation(project(":smscode-core:contract"))
     implementation(project(":smscode-core:verification"))
     implementation(project(":smscode-core:hook"))
