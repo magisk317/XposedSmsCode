@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.navigationBars
 import io.github.magisk317.uikit.surface.AppConfigScreenMaterial
 import androidx.compose.material.icons.Icons
 import io.github.magisk317.uikit.surface.AppConfigScreenMiuix
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 
 private const val APP_LIST_PREFETCH_DISTANCE = 12
 
@@ -273,6 +274,40 @@ fun AppConfigScreen(
                 backContentDescription = stringResource(R.string.action_back),
                 onBack = onBack,
                 onOpenSettings = { showSettingsMenu = true },
+                settingsMenu = { dismiss ->
+                    GlassPopupItem(
+                        text = stringResource(R.string.action_sort_by_label),
+                        selected = currentSortOption == AppConfigViewModel.SortOption.LABEL,
+                        onClick = {
+                            viewModel.setSortOption(AppConfigViewModel.SortOption.LABEL)
+                            dismiss()
+                        },
+                    )
+                    GlassPopupItem(
+                        text = stringResource(R.string.action_sort_by_selection),
+                        selected = currentSortOption == AppConfigViewModel.SortOption.SELECTION,
+                        onClick = {
+                            viewModel.setSortOption(AppConfigViewModel.SortOption.SELECTION)
+                            dismiss()
+                        },
+                    )
+                    GlassPopupItem(
+                        text = stringResource(R.string.action_sort_by_usage),
+                        selected = currentSortOption == AppConfigViewModel.SortOption.USAGE,
+                        onClick = {
+                            viewModel.setSortOption(AppConfigViewModel.SortOption.USAGE)
+                            dismiss()
+                        },
+                    )
+                    GlassPopupItem(
+                        text = stringResource(R.string.action_hide_system_apps),
+                        selected = hideSystemApps,
+                        onClick = {
+                            viewModel.setHideSystemApps(!hideSystemApps)
+                            dismiss()
+                        },
+                    )
+                },
                 actionIcon = Icons.Default.Tune,
                 scrollChromeState = scrollChromeState,
                 searchState = searchState,

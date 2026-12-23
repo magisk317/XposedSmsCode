@@ -9,7 +9,7 @@ import org.koin.compose.koinInject
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,7 +48,7 @@ import io.github.magisk317.uikit.update.FlavorPlayUpdateDelegate
 import io.github.magisk317.uikit.update.UpdatePlayPolicy
 import io.github.magisk317.uikit.update.WifiState
 import io.github.magisk317.uikit.shell.PlayUpdateDelegate
-import io.github.magisk317.smscode.ui.nav.SmsCodeNavHost
+import io.github.magisk317.smscode.ui.nav.AppDestinations
 import io.github.magisk317.smscode.common.constant.Const
 import io.github.magisk317.smscode.runtime.common.utils.BrowserUtils
 import io.github.magisk317.smscode.ui.theme.AppTheme
@@ -65,7 +65,7 @@ import io.github.magisk317.uikit.text.AppText
 import io.github.magisk317.uikit.theme.AppColorRole
 import io.github.magisk317.uikit.theme.appColor
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private val prefsAccess: UiPrefsAccess by inject()
     private val playUpdateDelegate: PlayUpdateDelegate by lazy { FlavorPlayUpdateDelegate() }
@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
             var currentUiKitStyle by remember { mutableIntStateOf(themeState.uiKitStyle) }
             val themeRevealState = io.github.magisk317.uikit.theme.rememberThemeRevealState()
             val view = LocalView.current
-            var requestedTab by remember { mutableStateOf<Any?>(null) }
+            var requestedTab by remember { mutableStateOf<String?>(null) }
 
             LaunchedEffect(Unit) {
                 if (!AppPreferences.isPrivacyPolicyAccepted(context)) {
@@ -202,10 +202,13 @@ class MainActivity : ComponentActivity() {
                             scope.launch { appSnackbarHostState.showSnackbar(message) }
                         }
                         is SettingsEvent.NavigateToRules -> {
-                            requestedTab = io.github.magisk317.smscode.ui.nav.SmsCodeRulesRoute()
+                            requestedTab = AppDestinations.SMS_CODE_RULES
                         }
-                        is SettingsEvent.NavigateToRecords -> requestedTab = io.github.magisk317.smscode.ui.nav.RecordsRoute
-                        is SettingsEvent.NavigateToSettings -> requestedTab = io.github.magisk317.smscode.ui.nav.SettingsRoute
+                        is SettingsEvent.NavigateToBlacklistHits -> {
+                            requestedTab = AppDestinations.BLACKLIST_HITS
+                        }
+                        is SettingsEvent.NavigateToRecords -> requestedTab = AppDestinations.RECORDS
+                        is SettingsEvent.NavigateToSettings -> requestedTab = AppDestinations.SETTINGS
                         is SettingsEvent.StartPlayUpdate -> requestPlayUpdate()
                         is SettingsEvent.ShowSnackbar -> {
                             scope.launch { appSnackbarHostState.showSnackbar(event.message) }
@@ -219,7 +222,7 @@ class MainActivity : ComponentActivity() {
                 AppTheme {
                     AppSurface(color = appColor(AppColorRole.Background)) {
                     LaunchedEffect(Unit) {
-                        viewModel.setInternalFilesWritable()
+                        viewModel.publishHookPreferences()
                     }
                     LaunchedEffect(intent) {
                         viewModel.handleArguments(intent.extras)
@@ -228,13 +231,11 @@ class MainActivity : ComponentActivity() {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val shouldShowRegularUi = startupBlockingCheckComplete && blockingStartupDialog == null
                         if (shouldShowRegularUi) {
-                            SmsCodeNavHost(
+                            MainScreen(
                                 navController = navController,
-                                onBack = { finish() },
                                 initialTab = requestedTab,
                                 onInitialTabConsumed = { requestedTab = null },
                                 onBottomOverlayPaddingChanged = { snackbarBottomOverlayPadding = it },
-                                modifier = Modifier,
                             )
                         }
 

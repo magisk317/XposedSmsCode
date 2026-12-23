@@ -21,6 +21,9 @@ internal val LocalSettingsPageRuntime = staticCompositionLocalOf { SettingsPageR
 
 internal val LocalThemeSettingsNavigation = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Opens a settings detail route by [AppDestinations] constant; provided by the settings tab. */
+internal val LocalSettingsDetailNavigation = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Suppress("CyclomaticComplexMethod")
 @Composable
