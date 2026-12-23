@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import io.github.magisk317.smscode.runtime.RuntimeBackupExportResult
 import io.github.magisk317.smscode.runtime.contract.record.SmsMsgRecordData
+import io.github.magisk317.smscode.runtime.contract.record.SmsBlacklistHitRecord
 import io.github.magisk317.smscode.runtime.RuntimeBackupImportResult
 import io.github.magisk317.smscode.runtime.RuntimeBackupRule
 import io.github.magisk317.smscode.runtime.RuntimeBackupSmsRecord
@@ -90,7 +91,18 @@ interface UiCodeRecordAccess {
     suspend fun removeRecords(context: Context, records: List<SmsMsgRecordData>)
     suspend fun restoreRecords(context: Context, records: List<SmsMsgRecordData>)
     fun exportCodeRecords(context: Context, uri: Uri, records: List<SmsMsgRecordData>): Boolean
+    /**
+     * Blacklist hit log for the record screens. Rows stay in the shared
+     * [SmsBlacklistHitRecord] contract - the Room entity never leaves the
+     * runtime, same gate as the SMS records above.
+     */
+    fun blacklistHitsFlow(context: Context, limit: Int): Flow<List<SmsBlacklistHitRecord>>
+    fun listBlacklistHits(context: Context, limit: Int): List<SmsBlacklistHitRecord>
+    suspend fun removeBlacklistHits(context: Context, ids: List<Long>)
+    suspend fun clearBlacklistHits(context: Context)
+    suspend fun restoreBlacklistHits(context: Context, hits: List<SmsBlacklistHitRecord>)
 }
+
 
 /** Notification permission/diagnostics for the settings screen. */
 interface UiNotificationAccess {

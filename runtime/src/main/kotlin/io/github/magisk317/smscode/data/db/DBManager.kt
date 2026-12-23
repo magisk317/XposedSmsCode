@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.room.withTransaction
 import io.github.magisk317.smscode.data.db.dao.AppInfoDao
 import io.github.magisk317.smscode.db.dao.AutoInputEventDao
+import io.github.magisk317.smscode.db.dao.SmsBlacklistHitDao
 import io.github.magisk317.smscode.db.dao.SmsCodeRuleDao
 import io.github.magisk317.smscode.data.db.dao.SmsMsgDao
 import io.github.magisk317.smscode.data.db.entity.AppInfo
 import io.github.magisk317.smscode.db.entity.AutoInputEvent
+import io.github.magisk317.smscode.db.entity.SmsBlacklistHit
 import io.github.magisk317.smscode.db.entity.SmsCodeRule
 import io.github.magisk317.smscode.data.db.entity.SmsMsg
 import io.github.magisk317.xposed.contract.util.CodeRecordSimilarityUtils
@@ -26,6 +28,7 @@ class DBManager private constructor(context: Context) {
     private val mSmsMsgDao: SmsMsgDao = mDatabase.smsMsgDao()
     private val mAppInfoDao: AppInfoDao = mDatabase.appInfoDao()
     private val mAutoInputEventDao: AutoInputEventDao = mDatabase.autoInputEventDao()
+    private val mSmsBlacklistHitDao: SmsBlacklistHitDao = mDatabase.smsBlacklistHitDao()
 
     private fun notifyRulesCacheChanged() {
         DBProvider.notifyRulesCacheChanged(appContext)
@@ -104,6 +107,27 @@ class DBManager private constructor(context: Context) {
     }
 
     fun addSmsMsg(smsMsg: SmsMsg): Long = runBlocking { mSmsMsgDao.insert(smsMsg) }
+
+    fun addSmsBlacklistHit(hit: SmsBlacklistHit): Long = runBlocking { mSmsBlacklistHitDao.insert(hit) }
+
+    fun addSmsBlacklistHits(hits: List<SmsBlacklistHit>) = runBlocking { mSmsBlacklistHitDao.insertAll(hits) }
+
+    fun removeSmsBlacklistHits(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        runBlocking { mSmsBlacklistHitDao.deleteByIds(ids) }
+    }
+
+    fun trimSmsBlacklistHits(limit: Int) = runBlocking { mSmsBlacklistHitDao.trimToLimit(limit) }
+
+    fun clearSmsBlacklistHits() = runBlocking { mSmsBlacklistHitDao.clearAll() }
+
+    /** Newest-first live hit log; no runBlocking, the UI collects the Flow. */
+    fun observeSmsBlacklistHits(limit: Int): Flow<List<SmsBlacklistHit>> =
+        mSmsBlacklistHitDao.observeRecent(limit)
+
+    fun getSmsBlacklistHits(limit: Int): List<SmsBlacklistHit> = runBlocking {
+        mSmsBlacklistHitDao.getRecent(limit)
+    }
 
     /**
      * Atomically inserts a record or returns the row that already owns the

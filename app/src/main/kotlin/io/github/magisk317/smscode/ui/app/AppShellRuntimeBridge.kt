@@ -30,6 +30,9 @@ internal object AppShellRuntimeBridge {
 
                 override fun autoInputEventContentUri(context: Context): Uri =
                     DBProvider.autoInputEventContentUri(context)
+                override fun blacklistHitContentUri(context: Context): Uri =
+                    DBProvider.blacklistHitContentUri(context)
+
 
                 override fun authority(context: Context): String = DBProvider.authority(context)
 
