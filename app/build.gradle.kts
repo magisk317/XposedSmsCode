@@ -22,6 +22,16 @@ val allowConflictBypass = findProperty("allowConflictBypass")
     ?.toString()
     ?.toBooleanStrictOrNull()
     ?: false
+// Wave 3 artifact-first: the SMS-parser plaintext-log contract mirrors the kit's own
+// verification-runtime test. Source-shaped builds (-PsmscodeCoreSource) export the kit
+// checkout so the host-side mirror assertion runs for real; artifact builds resolve no
+// source and defer to the kit-side contract (see LogChannelContractTest).
+providers.gradleProperty("smscodeCoreSource").orNull?.let { smscodeKitSourcesRoot ->
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        systemProperty("xsc.smscodeKitSourcesRoot", smscodeKitSourcesRoot)
+    }
+}
+
 val generatedSmsCodeRulesAssetsDir = layout.buildDirectory.dir("generated/smscodeRulesAssets")
 val syncSmsCodeRulesAssets = tasks.register<Sync>("syncSmsCodeRulesAssets") {
     val rulesRoot = rootProject.layout.projectDirectory.dir("smscode/rules")
@@ -118,13 +128,13 @@ dependencies {
     implementation(libs.uikit.governance.github)
     implementation(project(":hook"))
     implementation(project(":runtime"))
-    implementation(project(":smscode-core:domain"))
-    implementation(project(":smscode-core:runtime"))
-    implementation(project(":smscode-core:verification-runtime"))
-    implementation(project(":smscode-core:rule"))
-    implementation(project(":smscode-core:db"))
-    implementation(project(":smscode-core:verification"))
-    implementation(project(":smscode-core:hook"))
+    implementation(libs.smscode.domain)
+    implementation(libs.smscode.runtime)
+    implementation(libs.smscode.verification.runtime)
+    implementation(libs.smscode.rule)
+    implementation(libs.smscode.db)
+    implementation(libs.smscode.verification.asProvider())
+    implementation(libs.smscode.hook)
     implementation(libs.xposed.kit)
     implementation(libs.xposed.capability)
     implementation(libs.xposed.runtime)

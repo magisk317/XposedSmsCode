@@ -236,12 +236,6 @@ jobs:
             :presentation:check
             :runtime:check
             :app:check
-            :smscode-core:contract:test
-            :smscode-core:domain:test
-            :smscode-core:hook:testDebugUnitTest
-            :smscode-core:runtime:testDebugUnitTest
-            :smscode-core:verification:detekt
-            :smscode-core:verification:test
             :magisk-xposed-kit:testDebugUnitTest
             :magisk-xposed-kit:logging:jvmTest
             :magisk-xposed-kit:diagnostics:testDebugUnitTest

@@ -4,16 +4,6 @@
     {
       "tasks": [
         "verifyModuleBoundaries",
-        ":smscode-core:contract:test",
-        ":smscode-core:domain:test",
-        ":smscode-core:hook:testDebugUnitTest",
-        ":smscode-core:runtime:testDebugUnitTest",
-        ":smscode-core:verification:detekt",
-        ":smscode-core:verification:test",
-        ":smscode-core:verification-runtime:testDebugUnitTest",
-        ":smscode-core:hook:lintDebug",
-        ":smscode-core:runtime:lintDebug",
-        ":smscode-core:verification-runtime:lintDebug",
         ":presentation:testGithubDebugUnitTest",
         ":presentation:compileGithubDebugKotlin",
         ":app:check"

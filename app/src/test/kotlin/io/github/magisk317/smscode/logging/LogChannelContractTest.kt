@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.Test
 
 class LogChannelContractTest {
@@ -46,9 +47,22 @@ class LogChannelContractTest {
 
     @Test
     fun `SMS parser never logs successful sender body or code plaintext`() {
-        val source = projectFile(
-            "smscode/core/verification-runtime/src/main/java/io/github/magisk317/smscode/runtime/verification/SmsParseAction.kt",
-        ).readText()
+        // The parser ships inside the smscode kit since the artifact-first Wave 3, so its
+        // source is only visible to source-shaped builds. The permanent contract lives with
+        // the kit (SmsParseActionPlaintextContractTest in magisk-smscode-core's
+        // verification-runtime module) and runs in kit CI; this mirror stays live whenever
+        // -PsmscodeCoreSource exports the kit checkout to the unit-test JVM.
+        val kitSourcesRoot = System.getProperty("xsc.smscodeKitSourcesRoot")
+        Assumptions.assumeTrue(
+            kitSourcesRoot != null,
+            "Artifact-shaped build: the parser lives in the kit artifact and the kit-side " +
+                "SmsParseActionPlaintextContractTest owns this contract.",
+        )
+        val source = File(kitSourcesRoot!!)
+            .walkTopDown()
+            .firstOrNull { it.name == "SmsParseAction.kt" }
+            ?.readText()
+            ?: error("SmsParseAction.kt not found under $kitSourcesRoot")
 
         assertFalse(source.contains("Sender" + ": %s"))
         assertFalse(source.contains("Body" + ": %s"))

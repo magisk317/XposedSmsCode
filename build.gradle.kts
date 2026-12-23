@@ -120,23 +120,10 @@ subprojects {
 
 val mainModuleDependencyViolations = objects.listProperty(String::class.java)
 
-val sharedCoreProjectPaths = listOf(
-    ":smscode-core:contract",
-    ":smscode-core:domain",
-    ":smscode-core:hook",
-    ":smscode-core:rule",
-    ":smscode-core:runtime",
-    ":smscode-core:verification",
-    ":smscode-core:verification-runtime",
-    ":smscode-core:db",
-)
 val forbiddenMainModuleDependencies = buildMap {
     put(":runtime", setOf(":app", ":presentation", ":hook"))
     put(":hook", setOf(":app", ":presentation"))
     put(":presentation", setOf(":app", ":hook"))
-    sharedCoreProjectPaths.forEach { sourcePath ->
-        put(sourcePath, setOf(":app", ":presentation", ":runtime", ":magisk-ui-kit"))
-    }
 }
 
 gradle.projectsEvaluated {
@@ -175,9 +162,10 @@ val verifyMainModuleDependencies = tasks.register("verifyMainModuleDependencies"
 }
 
 val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
-    dependsOn(":smscode-core:verifyModuleBoundaries")
+    // Wave 3: the smscode-core gitlink retired with the artifact switch; the
+    // kit's own repository now runs its verifyModuleBoundaries in its CI.
     group = "verification"
-    description = "Run root module-boundary checks for app/presentation/runtime and shared smscode-core."
+    description = "Run root module-boundary checks for app/presentation/runtime."
 
     dependsOn(
         verifyMainModuleDependencies,

@@ -1,6 +1,3 @@
-[submodule "smscode-core"]
-	path = smscode/core
-	url = https://gitlab.com/magisk3171/shared/magisk-smscode-core.git
 [submodule "smscode-rules"]
 	path = smscode/rules
 	url = https://gitlab.com/magisk3171/shared/magisk-smscode-rules.git

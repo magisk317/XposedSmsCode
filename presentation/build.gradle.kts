@@ -62,10 +62,10 @@ dependencies {
     // Root `-t` pm install / third-party installer / session fallback used by
     // the sideload install-handoff relay for testOnly CI debug packages.
     implementation(libs.xposed.install)
-    implementation(project(":smscode-core:domain"))
-    implementation(project(":smscode-core:rule"))
-    implementation(project(":smscode-core:runtime"))
-    implementation(project(":smscode-core:db"))
+    implementation(libs.smscode.domain)
+    implementation(libs.smscode.rule)
+    implementation(libs.smscode.runtime)
+    implementation(libs.smscode.db)
     implementation(libs.androidx.core.ktx)
     // AppCompatDelegate.setApplicationLocales (in-app language switch) and the
     // AppCompatActivity locale backport for API < 33; the app theme has been

@@ -10,7 +10,9 @@ import org.gradle.api.initialization.resolve.RepositoriesMode
 // retired with Wave 1); -PbuildLogicVersion pins a different artifact version
 // for smoke tests. -PuiKitSource=true restores the composite build over a
 // manual clone of shared/magisk-ui-kit at magisk-ui-kit/ (Wave 2 retired the
-// ui-kit gitlink).
+// ui-kit gitlink); -PsmscodeCoreSource=true does the same for
+// shared/magisk-smscode-core at magisk-smscode-core/ (Wave 3 retired the
+// smscode-core gitlink).
 pluginManagement {
     // Read inside the block on purpose: pluginManagement is evaluated before the
     // rest of the settings script, so script-level vals are out of scope here.
@@ -46,6 +48,9 @@ dependencyResolutionManagement {
         // GitLab Maven package registry of magisk3171/shared/magisk-ui-kit
         // (Wave 2; public project, anonymous reads need no credentials).
         maven("https://gitlab.com/api/v4/projects/83955132/packages/maven")
+        // GitLab Maven package registry of magisk3171/shared/magisk-smscode-core
+        // (Wave 3; public project, anonymous reads need no credentials).
+        maven("https://gitlab.com/api/v4/projects/83955137/packages/maven")
         google()
         mavenCentral()
         maven("https://jitpack.io") {
@@ -62,25 +67,7 @@ include(
     ":hook",
     ":runtime",
     ":presentation",
-    ":smscode-core:hook",
-    ":smscode-core:domain",
-    ":smscode-core:runtime",
-    ":smscode-core:contract",
-    ":smscode-core:rule",
-    ":smscode-core:verification",
-    ":smscode-core:verification-runtime",
-    ":smscode-core:db",
 )
-
-project(":smscode-core:hook").projectDir = file("smscode/core/hook")
-project(":smscode-core:domain").projectDir = file("smscode/core/domain")
-project(":smscode-core:runtime").projectDir = file("smscode/core/runtime")
-project(":smscode-core:contract").projectDir = file("smscode/core/contract")
-project(":smscode-core:rule").projectDir = file("smscode/core/rule")
-project(":smscode-core:verification").projectDir = file("smscode/core/verification")
-project(":smscode-core:verification-runtime").projectDir = file("smscode/core/verification-runtime")
-project(":smscode-core:db").projectDir = file("smscode/core/db")
-project(":smscode-core").projectDir = file("smscode/core")
 
 // Wave 1: the kit is consumed through the catalog (libs.xposed.*). This escape
 // hatch keeps kit-side development possible: -PkitSource=true includeBuilds a
@@ -140,6 +127,37 @@ if (providers.gradleProperty("uiKitSource").orNull?.toBoolean() == true) {
                 .using(project(":governance"))
             substitute(module("io.github.magisk317.kit:uikit-governance-github"))
                 .using(project(":governance"))
+        }
+    }
+}
+
+// Wave 3: the smscode kit is consumed through the catalog (libs.smscode.*).
+// This escape hatch keeps kit-side development possible:
+// -PsmscodeCoreSource=true includeBuilds a manual clone of
+// shared/magisk-smscode-core placed at magisk-smscode-core/; its smscode-*
+// publications substitute the catalog modules, so no dependency line changes
+// for a kit experiment. Explicit substitution: Gradle's automatic detection
+// never sees the smscode-* artifact ids the magisk.maven.publish convention
+// assigns in afterEvaluate.
+if (providers.gradleProperty("smscodeCoreSource").orNull?.toBoolean() == true) {
+    includeBuild("magisk-smscode-core") {
+        dependencySubstitution {
+            substitute(module("io.github.magisk317.kit:smscode-contract"))
+                .using(project(":contract"))
+            substitute(module("io.github.magisk317.kit:smscode-db"))
+                .using(project(":db"))
+            substitute(module("io.github.magisk317.kit:smscode-domain"))
+                .using(project(":domain"))
+            substitute(module("io.github.magisk317.kit:smscode-hook"))
+                .using(project(":hook"))
+            substitute(module("io.github.magisk317.kit:smscode-rule"))
+                .using(project(":rule"))
+            substitute(module("io.github.magisk317.kit:smscode-runtime"))
+                .using(project(":runtime"))
+            substitute(module("io.github.magisk317.kit:smscode-verification"))
+                .using(project(":verification"))
+            substitute(module("io.github.magisk317.kit:smscode-verification-runtime"))
+                .using(project(":verification-runtime"))
         }
     }
 }

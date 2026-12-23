@@ -3,14 +3,6 @@
     ":presentation:check",
     ":runtime:check",
     ":app:check",
-    ":smscode-core:contract:test",
-    ":smscode-core:domain:test",
-    ":smscode-core:hook:testDebugUnitTest",
-    ":smscode-core:runtime:testDebugUnitTest",
-    ":smscode-core:verification:detekt",
-    ":smscode-core:verification:test",
-    ":smscode-core:verification-runtime:testDebugUnitTest",
-    ":smscode-core:rule:jvmTest",
     ":app:compileGithubDebugAndroidTestKotlin",
     ":app:compilePlayDebugAndroidTestKotlin",
     ":presentation:compilePlayDebugUnitTestKotlin",
@@ -84,22 +76,6 @@
       "tasks": [
         ":hook:check",
         ":hook:compileGithubDebugKotlin"
-      ]
-    },
-    {
-      "paths": [
-        "smscode/*"
-      ],
-      "tasks": [
-        ":smscode-core:verifyModuleBoundaries",
-        ":smscode-core:contract:test",
-        ":smscode-core:domain:test",
-        ":smscode-core:hook:testDebugUnitTest",
-        ":smscode-core:runtime:testDebugUnitTest",
-        ":smscode-core:verification:detekt",
-        ":smscode-core:verification:test",
-        ":smscode-core:verification-runtime:testDebugUnitTest",
-        ":smscode-core:rule:jvmTest"
       ]
     }
   ]
