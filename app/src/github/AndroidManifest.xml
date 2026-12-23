@@ -3,6 +3,13 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- AppUpdateController.install schedules a setExactAndAllowWhileIdle alarm to
+         relaunch the app after the package replacement. Without this declaration
+         Android 12+ throws SecurityException, the kit swallows it in runCatching,
+         and the update lands without the self-relaunch. Only the sideload chain
+         (this flavor) ever installs, so only this flavor declares it. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
     <application android:networkSecurityConfig="@xml/network_security_config">
         <service
             android:name="io.github.magisk317.smscode.service.AutoInputAccessibilityService"
@@ -17,6 +24,16 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/auto_input_accessibility_service" />
         </service>
+
+        <!-- Third-party leg of the sideload self-update handoff (see
+             presentation's SmsCodeApkHandoff): the kit's ApkHandoff hook starts
+             this relay instead of the bare ACTION_VIEW that strict ROMs fail
+             with INSTALL_FAILED_TEST_ONLY on testOnly CI packages. -->
+        <activity
+            android:name="io.github.magisk317.smscode.ui.update.ApkInstallHandoffActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 
 </manifest>
