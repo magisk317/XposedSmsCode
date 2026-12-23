@@ -27,9 +27,9 @@ import io.github.magisk317.smscode.runtime.RuntimeBackupImportResult
 import io.github.magisk317.smscode.runtime.RuntimeBackupImportStatus
 import io.github.magisk317.smscode.runtime.RuntimeBackupSmsRecord
 import io.github.magisk317.smscode.runtime.bridge.UiBackupAccess
+import io.github.magisk317.smscode.runtime.bridge.UiNotificationAccess
 import io.github.magisk317.smscode.runtime.bridge.UiStorageAccess
 import io.github.magisk317.xposed.logging.XLog
-import io.github.magisk317.smscode.runtime.common.utils.StorageUtils
 import io.github.magisk317.smscode.runtime.common.utils.StringUtils
 import io.github.magisk317.smscode.runtime.common.utils.BrowserUtils
 import io.github.magisk317.smscode.rule.model.SmsCodeMatchedRule
@@ -37,7 +37,11 @@ import io.github.magisk317.smscode.rule.model.SmsCodeMatchedRuleSource
 import io.github.magisk317.smscode.runtime.contract.prefs.PreferenceCommitResult
 import io.github.magisk317.smscode.runtime.contract.prefs.PreferenceSpec
 import io.github.magisk317.uikit.theme.UiKitStyle
+import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -51,6 +55,36 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+
+/**
+ * Loaded settings snapshot owned by the activity-scoped [SettingsViewModel].
+ *
+ * The pager disposes page compositions outside the retained window, and composition-scoped
+ * `remember` state would reset to defaults on every re-entry, flashing default values and
+ * forcing a full DataStore reload. These holders keep the loaded values alive for the whole
+ * activity lifetime so re-activating the settings tab renders the cache immediately.
+ * Transient dialog/picker state intentionally stays composition-scoped.
+ */
+class SettingsSnapshotState {
+    val settingsDataLoaded: MutableState<Boolean> = mutableStateOf(false)
+    val autoInputDelay: MutableState<String> = mutableStateOf(PrefConst.KEY_AUTO_INPUT_CODE_DELAY_DEFAULT)
+    val autoInputInterval: MutableState<String> = mutableStateOf(PrefConst.KEY_AUTO_INPUT_CODE_INTERVAL_DEFAULT)
+    val retentionTime: MutableState<String> = mutableStateOf(PrefConst.NOTIFICATION_RETENTION_TIME_DEFAULT)
+    val showCodeNotificationEnabled: MutableState<Boolean> = mutableStateOf(true)
+    val autoCancelNotificationEnabled: MutableState<Boolean> =
+        mutableStateOf(PrefConst.AUTO_CANCEL_CODE_NOTIFICATION_DEFAULT)
+    val smsCodeKeywords: MutableState<String> = mutableStateOf(PrefConst.SMSCODE_KEYWORDS_DEFAULT)
+    val simSlot1Remark: MutableState<String> = mutableStateOf("")
+    val simSlot2Remark: MutableState<String> = mutableStateOf("")
+    val autoInputAccessibilityEnabled: MutableState<Boolean> = mutableStateOf(false)
+    val launcherIconVisible: MutableState<Boolean> = mutableStateOf(true)
+    val runtimeLogRetentionDays: MutableIntState =
+        mutableIntStateOf(PrefConst.RUNTIME_LOG_RETENTION_DAYS_DEFAULT)
+}
 
 sealed class SettingsEvent {
     data object ShowPrivacyPolicy : SettingsEvent()
@@ -59,6 +93,7 @@ sealed class SettingsEvent {
         val matchedRuleLabel: String? = null,
     ) : SettingsEvent()
     data object NavigateToRules : SettingsEvent()
+    data object NavigateToBlacklistHits : SettingsEvent()
     data object NavigateToRecords : SettingsEvent()
     data object NavigateToSettings : SettingsEvent()
     data object StartPlayUpdate : SettingsEvent()
@@ -75,6 +110,7 @@ class SettingsViewModel(
     application: Application,
     private val storage: UiStorageAccess,
     private val backup: UiBackupAccess,
+    private val notificationAccess: UiNotificationAccess,
 ) : AndroidViewModel(application) {
     data class CoercedRestoreValue(
         val type: PrefValueType,
@@ -97,6 +133,133 @@ class SettingsViewModel(
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     val eventsFlow = _eventsFlow.asSharedFlow()
+
+    /** Snapshot state shared by every settings body composition (see [SettingsSnapshotState]). */
+    val settingsSnapshot = SettingsSnapshotState()
+
+    /** Serializes snapshot loads so a prewarm and a page visit never run two full loads. */
+    private val settingsLoadMutex = Mutex()
+
+    init {
+        // Prewarm at ViewModel creation: the home screen creates this activity-scoped
+        // ViewModel on its first composition, so the settings tab renders real values
+        // (and no spinner) whenever it is opened, mirroring the xinyi relay behavior.
+        // Runs on the IO dispatcher so the Binder and mirror-write calls never land on
+        // the cold-start first frame, and tolerant of load failures on purpose: an
+        // Exception here must not crash the app at startup, while JVM-level Errors
+        // still propagate. The snapshot then stays unloaded and the first page visit
+        // loads it (INITIAL_LOAD path), matching the pre-prewarm behavior.
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { ensureSettingsLoaded(force = false) }
+            } catch (e: CancellationException) {
+                // Keep structured concurrency intact: a scope cancellation is not a load failure.
+                throw e
+            } catch (e: Exception) {
+                XLog.w("SettingsViewModel: settings prewarm failed, page visit will retry: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Loads persisted settings into [settingsSnapshot]. Idempotent: a finished load is
+     * reused unless [force] re-runs it (manual refresh), and concurrent callers serialize
+     * on [settingsLoadMutex].
+     */
+    suspend fun ensureSettingsLoaded(force: Boolean) = settingsLoadMutex.withLock {
+        if (!force && settingsSnapshot.settingsDataLoaded.value) {
+            return@withLock
+        }
+        val context = getApplication<Application>()
+        val snapshot = settingsSnapshot
+        snapshot.autoInputDelay.value = AppPreferencesDataStore.getString(
+            context,
+            PrefConst.KEY_AUTO_INPUT_CODE_DELAY,
+            "",
+        ).ifEmpty {
+            val legacySeconds = AppPreferencesDataStore.getString(
+                context,
+                PrefConst.KEY_AUTO_INPUT_CODE_DELAY_LEGACY,
+                PrefConst.KEY_AUTO_INPUT_CODE_DELAY_DEFAULT,
+            ).toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            (legacySeconds * 1000L).toString()
+        }
+        snapshot.autoInputInterval.value = AppPreferencesDataStore.getString(
+            context,
+            PrefConst.KEY_AUTO_INPUT_CODE_INTERVAL,
+            PrefConst.KEY_AUTO_INPUT_CODE_INTERVAL_DEFAULT,
+        )
+        snapshot.retentionTime.value = AppPreferencesDataStore.getString(
+            context,
+            PrefConst.KEY_NOTIFICATION_RETENTION_TIME,
+            PrefConst.NOTIFICATION_RETENTION_TIME_DEFAULT,
+        )
+        snapshot.runtimeLogRetentionDays.value = AppPreferencesDataStore.getInt(
+            context,
+            PrefConst.KEY_RUNTIME_LOG_RETENTION_DAYS,
+            PrefConst.RUNTIME_LOG_RETENTION_DAYS_DEFAULT,
+        ).coerceAtLeast(PrefConst.RUNTIME_LOG_RETENTION_DAYS_MIN)
+        val storedShowCodeNotification = AppPreferencesDataStore.getBoolean(
+            context,
+            PrefConst.KEY_SHOW_CODE_NOTIFICATION,
+            true,
+        )
+        // The switch only shows on when the system can actually deliver notifications.
+        // If the user revoked permission (or the master switch is off) after enabling it,
+        // reflect off and persist false so the runtime does not attempt to post.
+        val canDeliverNotification = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            notificationAccess.hasPostNotificationsPermission(context)
+        if (storedShowCodeNotification && !canDeliverNotification) {
+            AppPreferencesDataStore.setBoolean(
+                context,
+                PrefConst.KEY_SHOW_CODE_NOTIFICATION,
+                false,
+            )
+            HookPreferenceMirror.publish(context)
+            snapshot.showCodeNotificationEnabled.value = false
+        } else {
+            snapshot.showCodeNotificationEnabled.value = storedShowCodeNotification
+        }
+        snapshot.autoCancelNotificationEnabled.value = AppPreferencesDataStore.getBoolean(
+            context,
+            PrefConst.KEY_AUTO_CANCEL_CODE_NOTIFICATION,
+            PrefConst.AUTO_CANCEL_CODE_NOTIFICATION_DEFAULT,
+        )
+        snapshot.smsCodeKeywords.value = AppPreferencesDataStore.getString(
+            context,
+            PrefConst.KEY_SMSCODE_KEYWORDS,
+            PrefConst.SMSCODE_KEYWORDS_DEFAULT,
+        )
+        snapshot.simSlot1Remark.value = AppPreferencesDataStore.getString(
+            context,
+            PrefConst.KEY_SIM_SLOT1_REMARK,
+            "",
+        ).trim()
+        snapshot.simSlot2Remark.value = AppPreferencesDataStore.getString(
+            context,
+            PrefConst.KEY_SIM_SLOT2_REMARK,
+            "",
+        ).trim()
+        snapshot.autoInputAccessibilityEnabled.value =
+            BuildConfig.ENABLE_ACCESSIBILITY_AUTO_INPUT && isAutoInputAccessibilityServiceEnabled(context)
+        val launcherVisible = isLauncherIconVisible()
+        snapshot.launcherIconVisible.value = launcherVisible
+        val storedLauncherVisible = AppPreferencesDataStore.getBoolean(
+            context,
+            PrefConst.KEY_SHOW_LAUNCHER_ICON,
+            true,
+        )
+        if (storedLauncherVisible != launcherVisible) {
+            AppPreferencesDataStore.setBoolean(
+                context,
+                PrefConst.KEY_SHOW_LAUNCHER_ICON,
+                launcherVisible,
+            )
+            HookPreferenceMirror.publish(context)
+        }
+        publishHookPreferences()
+        snapshot.settingsDataLoaded.value = true
+    }
 
     data class ThemeState(
         val mode: Int,
@@ -281,6 +444,12 @@ class SettingsViewModel(
         }
     }
 
+    fun openBlacklistHits() {
+        viewModelScope.launch {
+            _eventsFlow.tryEmit(SettingsEvent.NavigateToBlacklistHits)
+        }
+    }
+
     fun isLauncherIconVisible(): Boolean {
         val context = getApplication<Application>()
         val component = ComponentName(context, LauncherActivity::class.java)
@@ -379,10 +548,8 @@ class SettingsViewModel(
         )
     }
 
-    fun setInternalFilesWritable() {
-        // Repair releases that widened Android/data/<package> and files/ to
-        // 0777. Hook IPC now goes through the app-owned provider.
-        StorageUtils.repairExternalAppDataPermissions(getApplication())
+    fun publishHookPreferences() {
+        // Publish hook preferences through the app-owned provider.
         viewModelScope.launch {
             HookPreferenceMirror.publish(getApplication())
         }
@@ -555,12 +722,6 @@ class SettingsViewModel(
         var launcherVisible: Boolean? = null
         val result = AppPreferenceTransactions.commit(context) {
             for ((key, rawValue) in prefsMap) {
-                if (key == PrefConst.KEY_MOBILE_ENTITLEMENT_TOKEN ||
-                    key == PrefConst.KEY_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED
-                ) {
-                    XLog.w(message = "Restore preference skipped: entitlement state is runtime-derived")
-                    continue
-                }
                 if (rawValue == null) continue
                 val coerced = coerceRestoreValue(key, rawValue)
                 if (!coerced.shouldWrite) {

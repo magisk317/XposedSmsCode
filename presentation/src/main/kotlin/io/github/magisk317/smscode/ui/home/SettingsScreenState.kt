@@ -12,7 +12,6 @@ import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -73,7 +72,6 @@ internal class SettingsBodyState(
     val snackbarHostState: AppSnackbarHostState,
     val markPrefsSaved: () -> Unit,
     val supportsAccessibilityAutoInput: Boolean,
-    val entitlementUiAvailable: Boolean,
     val onExit: () -> Unit,
     val allowsLogExport: Boolean,
     val autoInputDelay: androidx.compose.runtime.MutableState<String>,
@@ -95,12 +93,6 @@ internal class SettingsBodyState(
     val autoInputAccessibilityEnabled: androidx.compose.runtime.MutableState<Boolean>,
     val settingsDataLoaded: androidx.compose.runtime.MutableState<Boolean>,
     val manualRefreshing: androidx.compose.runtime.MutableState<Boolean>,
-    val expandGeneral: androidx.compose.runtime.MutableState<Boolean>,
-    val expandSmsCode: androidx.compose.runtime.MutableState<Boolean>,
-    val expandAutoInput: androidx.compose.runtime.MutableState<Boolean>,
-    val expandNotification: androidx.compose.runtime.MutableState<Boolean>,
-    val expandExperimental: androidx.compose.runtime.MutableState<Boolean>,
-    val expandOthers: androidx.compose.runtime.MutableState<Boolean>,
     val launcherIconVisible: androidx.compose.runtime.MutableState<Boolean>,
     val runtimeLogRetentionDays: MutableIntState,
     val analyticsEnabled: androidx.compose.runtime.MutableState<Boolean>,
@@ -130,15 +122,6 @@ internal fun rememberSettingsBodyState(
     onExit: () -> Unit,
 ): SettingsBodyState {
     val context = LocalContext.current
-    val entitlementUiAvailable = remember(context) {
-        context.packageManager.resolveActivity(
-            Intent().setClassName(
-                context,
-                "io.github.magisk317.smscode.entitlement.MobileEntitlementActivity",
-            ),
-            PackageManager.MATCH_DEFAULT_ONLY,
-        ) != null
-    }
     val activityOwner = context as? ComponentActivity
     val settingsViewModel = viewModel ?: if (activityOwner != null) {
         koinViewModel(viewModelStoreOwner = activityOwner)
@@ -151,19 +134,22 @@ internal fun rememberSettingsBodyState(
     val lifecycleOwner = LocalLifecycleOwner.current
     val supportsAccessibilityAutoInput = BuildConfig.ENABLE_ACCESSIBILITY_AUTO_INPUT
 
-    val autoInputDelayState = remember {mutableStateOf(PrefConst.KEY_AUTO_INPUT_CODE_DELAY_DEFAULT)}
+    // Loaded values live in the activity-scoped SettingsViewModel so tab switches that
+    // dispose this composition neither reset fields to defaults nor re-trigger a full load.
+    val settingsSnapshot = settingsViewModel.settingsSnapshot
+    val autoInputDelayState = settingsSnapshot.autoInputDelay
     var autoInputDelay by autoInputDelayState
-    val autoInputIntervalState = remember {mutableStateOf(PrefConst.KEY_AUTO_INPUT_CODE_INTERVAL_DEFAULT)}
+    val autoInputIntervalState = settingsSnapshot.autoInputInterval
     var autoInputInterval by autoInputIntervalState
-    val retentionTimeState = remember {mutableStateOf(PrefConst.NOTIFICATION_RETENTION_TIME_DEFAULT)}
+    val retentionTimeState = settingsSnapshot.retentionTime
     var retentionTime by retentionTimeState
-    val showCodeNotificationEnabled = remember { mutableStateOf(true) }
-    val autoCancelNotificationEnabled = remember { mutableStateOf(PrefConst.AUTO_CANCEL_CODE_NOTIFICATION_DEFAULT) }
-    val smsCodeKeywordsState = remember {mutableStateOf(PrefConst.SMSCODE_KEYWORDS_DEFAULT)}
+    val showCodeNotificationEnabled = settingsSnapshot.showCodeNotificationEnabled
+    val autoCancelNotificationEnabled = settingsSnapshot.autoCancelNotificationEnabled
+    val smsCodeKeywordsState = settingsSnapshot.smsCodeKeywords
     var smsCodeKeywords by smsCodeKeywordsState
-    val simSlot1RemarkState = remember {mutableStateOf("")}
+    val simSlot1RemarkState = settingsSnapshot.simSlot1Remark
     var simSlot1Remark by simSlot1RemarkState
-    val simSlot2RemarkState = remember {mutableStateOf("")}
+    val simSlot2RemarkState = settingsSnapshot.simSlot2Remark
     var simSlot2Remark by simSlot2RemarkState
     val showAutoInputDialog = remember {mutableStateOf(false)}
     val showAutoInputIntervalDialog = remember {mutableStateOf(false)}
@@ -173,20 +159,12 @@ internal fun rememberSettingsBodyState(
     val showPrivacyPolicyDialog = remember {mutableStateOf(false)}
     val showKeywordsDialog = remember {mutableStateOf(false)}
     val showSimSlotRemarkDialog = remember {mutableStateOf<Int?>(null)}
-    val autoInputAccessibilityEnabledState = remember {mutableStateOf(false)}
+    val autoInputAccessibilityEnabledState = settingsSnapshot.autoInputAccessibilityEnabled
     var autoInputAccessibilityEnabled by autoInputAccessibilityEnabledState
-    val settingsDataLoadedState = remember {mutableStateOf(false)}
-    var settingsDataLoaded by settingsDataLoadedState
     val manualRefreshingState = remember {mutableStateOf(false)}
     var manualRefreshing by manualRefreshingState
-    val expandGeneral = remember {mutableStateOf(false)}
-    val expandSmsCode = remember {mutableStateOf(false)}
-    val expandAutoInput = remember {mutableStateOf(false)}
-    val expandNotification = remember {mutableStateOf(false)}
-    val expandExperimental = remember {mutableStateOf(false)}
-    val expandOthers = remember {mutableStateOf(false)}
-    val launcherIconVisible = remember { mutableStateOf(true) }
-    val runtimeLogRetentionDaysState = remember {mutableIntStateOf(PrefConst.RUNTIME_LOG_RETENTION_DAYS_DEFAULT)}
+    val launcherIconVisible = settingsSnapshot.launcherIconVisible
+    val runtimeLogRetentionDaysState = settingsSnapshot.runtimeLogRetentionDays
     var runtimeLogRetentionDays by runtimeLogRetentionDaysState
     val analyticsEnabled = rememberPrefBoolean(PrefConst.KEY_ENABLE_ANALYTICS, true)
     val showRuntimeLogRetentionDialog = remember {mutableStateOf(false)}
@@ -422,100 +400,20 @@ internal fun rememberSettingsBodyState(
             }
         }
     }
+    // Loading moved into the activity-scoped SettingsViewModel (prewarmed when the home
+    // screen creates it). The shim stays idempotent (force = false): the page-refresh call
+    // site guards with !settingsDataLoaded, and a load that is still in flight is deduped by
+    // the view model's load mutex instead of being re-run in full (PR review: force here
+    // would duplicate the prewarm's migration/mirror side effects). Manual refresh has its
+    // own force path in runManualRefresh.
     val reloadSettingsData: suspend () -> Unit = {
-        autoInputDelay = AppPreferencesDataStore.getString(
-            context,
-            PrefConst.KEY_AUTO_INPUT_CODE_DELAY,
-            "",
-        ).ifEmpty {
-            val legacySeconds = AppPreferencesDataStore.getString(
-                context,
-                PrefConst.KEY_AUTO_INPUT_CODE_DELAY_LEGACY,
-                PrefConst.KEY_AUTO_INPUT_CODE_DELAY_DEFAULT,
-            ).toLongOrNull()?.coerceAtLeast(0L) ?: 0L
-            (legacySeconds * 1000L).toString()
-        }
-        autoInputInterval = AppPreferencesDataStore.getString(
-            context,
-            PrefConst.KEY_AUTO_INPUT_CODE_INTERVAL,
-            PrefConst.KEY_AUTO_INPUT_CODE_INTERVAL_DEFAULT,
-        )
-        retentionTime = AppPreferencesDataStore.getString(
-            context,
-            PrefConst.KEY_NOTIFICATION_RETENTION_TIME,
-            PrefConst.NOTIFICATION_RETENTION_TIME_DEFAULT,
-        )
-        runtimeLogRetentionDays = AppPreferencesDataStore.getInt(
-            context,
-            PrefConst.KEY_RUNTIME_LOG_RETENTION_DAYS,
-            PrefConst.RUNTIME_LOG_RETENTION_DAYS_DEFAULT,
-        ).coerceAtLeast(PrefConst.RUNTIME_LOG_RETENTION_DAYS_MIN)
-        val storedShowCodeNotification = AppPreferencesDataStore.getBoolean(
-            context,
-            PrefConst.KEY_SHOW_CODE_NOTIFICATION,
-            true,
-        )
-        // The switch only shows on when the system can actually deliver notifications.
-        // If the user revoked permission (or the master switch is off) after enabling it,
-        // reflect off and persist false so the runtime does not attempt to post.
-        val canDeliverNotification = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-            notificationAccess.hasPostNotificationsPermission(context)
-        if (storedShowCodeNotification && !canDeliverNotification) {
-            AppPreferencesDataStore.setBoolean(
-                context,
-                PrefConst.KEY_SHOW_CODE_NOTIFICATION,
-                false,
-            )
-            HookPreferenceMirror.publish(context)
-            showCodeNotificationEnabled.value = false
-        } else {
-            showCodeNotificationEnabled.value = storedShowCodeNotification
-        }
-        autoCancelNotificationEnabled.value = AppPreferencesDataStore.getBoolean(
-            context,
-            PrefConst.KEY_AUTO_CANCEL_CODE_NOTIFICATION,
-            PrefConst.AUTO_CANCEL_CODE_NOTIFICATION_DEFAULT,
-        )
-        smsCodeKeywords = AppPreferencesDataStore.getString(
-            context,
-            PrefConst.KEY_SMSCODE_KEYWORDS,
-            PrefConst.SMSCODE_KEYWORDS_DEFAULT,
-        )
-        simSlot1Remark = AppPreferencesDataStore.getString(
-            context,
-            PrefConst.KEY_SIM_SLOT1_REMARK,
-            "",
-        ).trim()
-        simSlot2Remark = AppPreferencesDataStore.getString(
-            context,
-            PrefConst.KEY_SIM_SLOT2_REMARK,
-            "",
-        ).trim()
-        autoInputAccessibilityEnabled =
-            supportsAccessibilityAutoInput && isAutoInputAccessibilityServiceEnabled(context)
-        val launcherVisible = settingsViewModel.isLauncherIconVisible()
-        launcherIconVisible.value = launcherVisible
-        val storedLauncherVisible = AppPreferencesDataStore.getBoolean(
-            context,
-            PrefConst.KEY_SHOW_LAUNCHER_ICON,
-            true,
-        )
-        if (storedLauncherVisible != launcherVisible) {
-            AppPreferencesDataStore.setBoolean(
-                context,
-                PrefConst.KEY_SHOW_LAUNCHER_ICON,
-                launcherVisible,
-            )
-            HookPreferenceMirror.publish(context)
-        }
-        settingsViewModel.setInternalFilesWritable()
-        settingsDataLoaded = true
+        settingsViewModel.ensureSettingsLoaded(force = false)
     }
 
     val runManualRefresh: suspend () -> Unit = {
         val startedAt = SystemClock.elapsedRealtime()
         manualRefreshing = true
-        reloadSettingsData()
+        settingsViewModel.ensureSettingsLoaded(force = true)
         val elapsed = SystemClock.elapsedRealtime() - startedAt
         val remaining = (LoadingIndicatorTokens.MIN_VISIBLE_DURATION_MILLIS - elapsed).coerceAtLeast(0L)
         if (remaining > 0L) delay(remaining)
@@ -574,7 +472,6 @@ internal fun rememberSettingsBodyState(
         snackbarHostState = snackbarHostState,
         markPrefsSaved = markPrefsSaved,
         supportsAccessibilityAutoInput = supportsAccessibilityAutoInput,
-        entitlementUiAvailable = entitlementUiAvailable,
         onExit = onExit,
         allowsLogExport = allowsLogExport,
         autoInputDelay = autoInputDelayState,
@@ -594,14 +491,8 @@ internal fun rememberSettingsBodyState(
         showKeywordsDialog = showKeywordsDialog,
         showSimSlotRemarkDialog = showSimSlotRemarkDialog,
         autoInputAccessibilityEnabled = autoInputAccessibilityEnabledState,
-        settingsDataLoaded = settingsDataLoadedState,
+        settingsDataLoaded = settingsSnapshot.settingsDataLoaded,
         manualRefreshing = manualRefreshingState,
-        expandGeneral = expandGeneral,
-        expandSmsCode = expandSmsCode,
-        expandAutoInput = expandAutoInput,
-        expandNotification = expandNotification,
-        expandExperimental = expandExperimental,
-        expandOthers = expandOthers,
         launcherIconVisible = launcherIconVisible,
         runtimeLogRetentionDays = runtimeLogRetentionDaysState,
         analyticsEnabled = analyticsEnabled,

@@ -1,11 +1,11 @@
 package io.github.magisk317.smscode.di
 
 import io.github.magisk317.smscode.presentation.BuildConfig
-import io.github.magisk317.smscode.security.CiUpdateGateVault
 import io.github.magisk317.smscode.ui.home.AppConfigViewModel
 import io.github.magisk317.smscode.ui.home.CloudBackupShellViewModel
 import io.github.magisk317.smscode.ui.home.SettingsViewModel
 import io.github.magisk317.smscode.ui.record.CodeRecordViewModel
+import io.github.magisk317.smscode.ui.update.SmsCodeApkHandoff
 import io.github.magisk317.uikit.update.AppUpdateChecker
 import io.github.magisk317.uikit.update.AppUpdateController
 import io.github.magisk317.uikit.update.AppUpdateDownloader
@@ -21,10 +21,7 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val uiModule = module {
-    viewModelOf(::AppConfigViewModel)
-    viewModelOf(::SettingsViewModel)
-    viewModelOf(::CloudBackupShellViewModel)
-    viewModelOf(::CodeRecordViewModel)
+    includes(uiViewModelKoinModule)
 
     single {
         val context = androidContext()
@@ -69,9 +66,6 @@ val uiModule = module {
             checker = checker,
             downloader = downloader,
             fileProviderAuthority = "${context.packageName}.files",
-            // 进入安装流程前封存当前激活：升级是唯一一个新版本可能自己激活不回来的时刻，
-            // 这个风险与构建形态无关，所以不再按 CI/Release 分支。
-            onBackupBeforeInstall = { CiUpdateGateVault.backup(context) },
             // 规则在 kit，值在本仓：未设置即 kit 默认（开/不限 Wi-Fi），商店包整条通道交给商店。
             startupCheckFacts = {
                 val onStart = AppPreferencesDataStore.getBoolean(
@@ -92,6 +86,10 @@ val uiModule = module {
                     playOwnsChannel = BuildConfig.HAS_BILLING,
                 )
             },
+            // The sideload install chain belongs to this repo: root `-t` pm install, a named
+            // third-party installer whose Cancel/Failed feeds markHandoffFailed back, session
+            // fallback. Store builds never reach ReadyToInstall, so the hook is inert there.
+            apkHandoff = SmsCodeApkHandoff(context) { get() },
         )
     }
 }

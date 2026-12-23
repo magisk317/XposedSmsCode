@@ -21,7 +21,7 @@ object RuntimeDiagnosticsBridge {
                 logTag = BuildConfig.LOG_TAG,
                 // One token names the bundle, the staging directory and the export directory.
                 product = PRODUCT,
-                distributionChannel = BuildConfig.MOBILE_ENTITLEMENT_CHANNEL,
+                distributionChannel = if (BuildConfig.HAS_BILLING) "play" else "sideload",
                 commitHash = BuildConfig.COMMIT_HASH,
                 logRetentionDaysProvider = ::readConfiguredLogRetentionDays,
                 routeResolver = { io.github.magisk317.smscode.runtime.common.diagnostics.RuntimeLogStore.ROUTE_APP },

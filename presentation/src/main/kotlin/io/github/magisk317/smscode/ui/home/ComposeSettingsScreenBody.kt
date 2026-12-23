@@ -26,16 +26,11 @@ import io.github.magisk317.smscode.common.constant.Const
 import io.github.magisk317.smscode.common.constant.PrefConst
 import io.github.magisk317.xposed.runtime.state.RuntimeStateStore
 import io.github.magisk317.smscode.runtime.common.prefs.AppPreferencesDataStore
-import io.github.magisk317.uikit.foundation.LoadingIndicatorTokens
 import io.github.magisk317.uikit.surface.AppPullToRefresh
 import io.github.magisk317.uikit.foundation.LocalSnackbarHostState
 import io.github.magisk317.uikit.common.AppSnackbarHost
-import io.github.magisk317.uikit.foundation.PolygonMorphLoadingIndicator
-import io.github.magisk317.uikit.foundation.SessionLoadingRegistry
-import io.github.magisk317.uikit.foundation.rememberMinDurationLoading
 import io.github.magisk317.uikit.surface.SectionColumn
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -48,6 +43,7 @@ internal fun ComposeSettingsScreenBody(
     onExit: () -> Unit = {},
     listPadding: PaddingValues,
     scrollModifier: Modifier,
+    pageMode: SettingsPageMode = SettingsPageMode.Home,
 ) {
     val state = rememberSettingsBodyState(viewModel = viewModel, onExit = onExit)
     val context = state.context
@@ -59,7 +55,7 @@ internal fun ComposeSettingsScreenBody(
     val supportsAccessibilityAutoInput = state.supportsAccessibilityAutoInput
     val snackbarHostState = state.snackbarHostState
     var autoInputAccessibilityEnabled by state.autoInputAccessibilityEnabled
-    var settingsDataLoaded by state.settingsDataLoaded
+    val settingsDataLoaded by state.settingsDataLoaded
     var manualRefreshing by state.manualRefreshing
     val showCodeNotificationEnabled = state.showCodeNotificationEnabled
     var restoreUri by state.restoreUri
@@ -69,16 +65,6 @@ internal fun ComposeSettingsScreenBody(
     val isActive = pageRuntime.isActive
     val keepDataActive = pageRuntime.keepDataActive
     val currentOnPageDataReady by rememberUpdatedState(pageRuntime.onPageDataReady)
-
-    val themeState by produceState(
-        initialValue = SettingsViewModel.ThemeState(mode = 0),
-        settingsViewModel,
-        keepDataActive,
-    ) {
-        if (!keepDataActive) return@produceState
-        settingsViewModel.themeState.collect { value = it }
-    }
-    val themeMode = themeState.mode
 
     var isActivated by remember { mutableStateOf(false) }
 
@@ -117,7 +103,6 @@ internal fun ComposeSettingsScreenBody(
                 HookPreferenceMirror.publish(context)
             }
             delay(1000L)
-            isActivated = RuntimeStateStore.isModuleActivated(context)
             autoInputAccessibilityEnabled =
                 supportsAccessibilityAutoInput && isAutoInputAccessibilityServiceEnabled(context)
         }
@@ -144,25 +129,13 @@ internal fun ComposeSettingsScreenBody(
     }
 
     val scrollState = rememberScrollState()
-    val shouldShowInitialLoading = remember { SessionLoadingRegistry.shouldShowInitial("settings") }
-    val showLoading = rememberMinDurationLoading(
-        actualLoading = isActive && shouldShowInitialLoading && !settingsDataLoaded,
-        minDurationMillis = LoadingIndicatorTokens.MIN_VISIBLE_DURATION_MILLIS,
-    )
-
-    LaunchedEffect(isActive, settingsDataLoaded, showLoading, shouldShowInitialLoading) {
-        if (isActive && shouldShowInitialLoading && settingsDataLoaded && !showLoading) {
-            SessionLoadingRegistry.markShown("settings")
-        }
-    }
 
     LaunchedEffect(isActive) {
         if (!isActive) return@LaunchedEffect
-        val cacheHit = settingsDataLoaded
-        if (!cacheHit) {
-            snapshotFlow { settingsDataLoaded }.first { it }
-        }
-        currentOnPageDataReady(cacheHit)
+        // Initial-loading gate removed (xinyi alignment): the activity-scoped ViewModel
+        // preloads at app start, so the body always renders real values; this only reports
+        // the cache-hit signal for navigation performance accounting.
+        currentOnPageDataReady(settingsDataLoaded)
     }
 
     CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
@@ -185,37 +158,33 @@ internal fun ComposeSettingsScreenBody(
                 top = listPadding.calculateTopPadding(),
             ),
         ) {
-            if (showLoading && !manualRefreshing) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    PolygonMorphLoadingIndicator(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = listPadding.calculateTopPadding() + LoadingIndicatorTokens.OverlayTopSpacing),
-                    )
-                }
-            } else {
-                SectionColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .then(scrollModifier),
-                    contentPadding = PaddingValues(
-                        top = listPadding.calculateTopPadding(),
-                        bottom = bottomPadding,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(Const.SPACING_SMALL.dp),
-                ) {
+            SectionColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .then(scrollModifier),
+                contentPadding = PaddingValues(
+                    top = listPadding.calculateTopPadding(),
+                    bottom = bottomPadding,
+                ),
+                verticalArrangement = Arrangement.spacedBy(Const.SPACING_SMALL.dp),
+            ) {
 
-                    SettingsEntitlementSection(state)
-                    SettingsGeneralSection(state)
-                    SettingsSmsCodeSection(state)
-                    SettingsAutoInputSection(state)
-                    SettingsNotificationSection(state)
-                    SettingsExperimentalSection(state)
-                    SettingsOthersSection(state)
-
-                    Spacer(modifier = Modifier.height(Const.SPACING_SMALL.dp))
+                when (pageMode) {
+                    SettingsPageMode.Home -> {
+                        SettingsGeneralSection(state)
+                        SettingsFeaturesSection(state)
+                        SettingsAboutUpdatesSection(state)
+                    }
+                    SettingsPageMode.Recognition -> SettingsRecognitionDetailSection(state)
+                    SettingsPageMode.Intercept -> SettingsSmsBlacklistSection(state)
+                    SettingsPageMode.AutoInput -> SettingsAutoInputDetailSection(state)
+                    SettingsPageMode.Experimental -> SettingsExperimentalDetailSection(state)
+                    SettingsPageMode.AboutUpdates -> SettingsAboutUpdatesDetailSection(state)
+                    SettingsPageMode.BackupRestore -> SettingsBackupRestoreDetailSection(state)
                 }
+
+                Spacer(modifier = Modifier.height(Const.SPACING_SMALL.dp))
             }
         }
 

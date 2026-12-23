@@ -654,10 +654,6 @@ class SmsHandlerHook : BaseHook() {
         if (!runCatching { HookRuntimeBridge.prefsAccess.isEnabled(pluginContext) }.getOrDefault(false)) {
             return
         }
-        if (!runCatching { HookRuntimeBridge.prefsAccess.mobileAutomationAllowed(pluginContext) }.getOrDefault(false)) {
-            XLog.i(message = "Mobile entitlement gate skipped dispatch-chain side effects")
-            return
-        }
         val eventId = VerificationSmsIntentHookSupport.ensureEventId(intent)
         if (ModuleConflictArbiter.shouldSuppressByRelay(phoneContext, "SmsHandlerHook#$methodName")) {
             logSuppressedOnce("dispatchChain:$methodName")
@@ -665,6 +661,14 @@ class SmsHandlerHook : BaseHook() {
             return
         }
         val evaluation = SmsBlockEvaluator.evaluate(pluginContext, intent, eventId, "dispatch_chain") ?: return
+        SmsBlacklistHitRecorder.record(
+            pluginContext = pluginContext,
+            smsMsg = evaluation.smsMsg,
+            blacklistResult = evaluation.blacklistResult,
+            blockReason = evaluation.blockReason,
+            eventId = eventId,
+            source = "dispatch_chain",
+        )
         if (evaluation.blacklistDeleteOnly && evaluation.smsMsg != null) {
             scheduleBlacklistDelete(pluginContext, phoneContext, evaluation.smsMsg)
         }

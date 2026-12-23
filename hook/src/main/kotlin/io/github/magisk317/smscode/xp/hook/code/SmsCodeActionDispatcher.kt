@@ -21,7 +21,7 @@ import java.util.concurrent.ScheduledExecutorService
 object SmsCodeActionDispatcher {
 
     private val wiring: HostSmsCodeActionWiring<VerificationSmsMsg> = HostSmsCodeActionWiring<VerificationSmsMsg>(
-        mobileAutomationAllowed = ::mobileAutomationAllowed,
+        mobileAutomationAllowed = { _ -> true },
         claimAutoInputDispatch = { context, msg, delayMs -> claimAutoInputDispatch(context, msg.raw, delayMs) },
         claimNotificationDispatch = { context, msg -> claimNotificationDispatch(context, msg.raw) },
         newCopyAction = { plugin, phone, msg, enabled ->
@@ -166,10 +166,6 @@ object SmsCodeActionDispatcher {
         smsMsg: SmsMsg,
         delayMs: Long,
     ): Boolean {
-        if (!mobileAutomationAllowed(pluginContext)) {
-            XLog.i(message = "Mobile entitlement gate skipped auto-input dispatch")
-            return false
-        }
         return AutoInputDispatchGuard.claim(
             pluginContext = pluginContext,
             smsMsg = smsMsg.toVerificationMessage(),
@@ -208,10 +204,6 @@ object SmsCodeActionDispatcher {
             }
         }
     }
-
-    private fun mobileAutomationAllowed(context: Context): Boolean = runCatching {
-        HookRuntimeBridge.prefsAccess.mobileAutomationAllowed(context)
-    }.getOrDefault(false)
 
     private fun io.github.magisk317.smscode.runtime.bridge.HookRuntimeGateClaimResult.toAutoInputClaim(): AutoInputDispatchGuard.ClaimResult {
         return AutoInputDispatchGuard.ClaimResult(

@@ -10,16 +10,13 @@ import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import io.github.magisk317.smscode.runtime.verification.AutoInputAccessibilityNodeHelper
 import io.github.magisk317.smscode.runtime.verification.AutoInputExecutionOrchestrator
+import io.github.magisk317.smscode.runtime.verification.HomeWindowPackages
 import io.github.magisk317.xposed.runtime.contract.autoinput.AutoInputFallbackPolicy
 import io.github.magisk317.smscode.runtime.verification.AutoInputAccessibilityNodeHelper.Result as AutoInputResult
 import io.github.magisk317.smscode.runtime.verification.AutoInputAccessibilityRequestHandler
-import io.github.magisk317.smscode.common.constant.PrefConst
-import io.github.magisk317.smscode.runtime.common.prefs.AppPreferencesDataStore
 import io.github.magisk317.xposed.capability.system.SystemInputInjectorHook
 import io.github.magisk317.xposed.logging.XLog
 import io.github.magisk317.xposed.logging.MagiskOtel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 
 class AutoInputAccessibilityService : AccessibilityService() {
 
@@ -32,11 +29,7 @@ class AutoInputAccessibilityService : AccessibilityService() {
 
     private val autoInputReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (!isMobileAutomationAllowed()) {
-                XLog.i(message = "Mobile entitlement gate skipped accessibility auto-input")
-                return
-            }
-            AutoInputAccessibilityRequestHandler.handle(
+                AutoInputAccessibilityRequestHandler.handle(
                 serviceContext = this@AutoInputAccessibilityService,
                 receiver = this,
                 intent = intent,
@@ -189,15 +182,17 @@ class AutoInputAccessibilityService : AccessibilityService() {
         code: String,
         autoEnter: Boolean,
     ): AutoInputResult {
-        if (!isMobileAutomationAllowed()) {
-            XLog.i(message = "Mobile entitlement gate skipped accessibility execution")
-            return AutoInputResult(false, "none", "mobile_entitlement", packageName)
-        }
         // Shared window-settle retries: same policy xinyi applies, so a slowly settling
         // target window does not fail the whole auto-input on the first attempt.
+        val homePackages = HomeWindowPackages.resolve(this)
         return autoInputOrchestrator.execute(
             perform = { _ ->
-                AutoInputAccessibilityNodeHelper.performAutoInput(rootInActiveWindow, code, autoEnter)
+                AutoInputAccessibilityNodeHelper.performAutoInput(
+                    root = rootInActiveWindow,
+                    code = code,
+                    autoEnter = autoEnter,
+                    homePackages = homePackages,
+                )
             },
             shouldRetry = { result ->
                 AutoInputFallbackPolicy.shouldRetryAccessibilityResult(
@@ -205,25 +200,11 @@ class AutoInputAccessibilityService : AccessibilityService() {
                     reason = result.reason,
                     windowPackage = result.windowPackage,
                     modulePackage = packageName,
+                    homePackages = homePackages,
                 )
             },
         )
     }
-
-    private fun isMobileAutomationAllowed(): Boolean =
-        // KMP main (6360b89) moved MobileGate into commonMain: the Context
-        // parameter is gone from the API (android.content.Context has no
-        // common-source representation), so capture it in the closure.
-        io.github.magisk317.uikit.entitlement.MobileGate.isAutomationAllowed(
-            com.github.tianma8023.xposed.smscode.BuildConfig.ENABLE_MOBILE_ENTITLEMENT,
-        ) {
-            AppPreferencesDataStore.getBoolean(
-                applicationContext,
-                PrefConst.KEY_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED,
-                PrefConst.DEFAULT_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED,
-            )
-        }
-
 
     private fun emitA11y(stage: String, result: String = "ok", statusOk: Boolean = true) {
         MagiskOtel.event(

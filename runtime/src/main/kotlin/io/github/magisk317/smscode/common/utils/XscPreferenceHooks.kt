@@ -26,18 +26,6 @@ object XscPreferenceHooks : AppPreferencesHooks {
         )
         editor.putBoolean(PrefConst.KEY_ENABLE, AppPreferencesDataStore.getBoolean(context, PrefConst.KEY_ENABLE, true))
         editor.putBoolean(
-            PrefConst.KEY_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED,
-            AppPreferencesDataStore.getBoolean(
-                context,
-                PrefConst.KEY_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED,
-                PrefConst.DEFAULT_MOBILE_ENTITLEMENT_AUTOMATION_ALLOWED,
-            ),
-        )
-        editor.putString(
-            PrefConst.KEY_MOBILE_ENTITLEMENT_TOKEN,
-            AppPreferencesDataStore.getString(context, PrefConst.KEY_MOBILE_ENTITLEMENT_TOKEN, ""),
-        )
-        editor.putBoolean(
             PrefConst.KEY_SETTINGS_ACCORDION_MODE,
             AppPreferencesDataStore.getBoolean(context, PrefConst.KEY_SETTINGS_ACCORDION_MODE, true),
         )
@@ -136,7 +124,7 @@ object XscPreferenceHooks : AppPreferencesHooks {
         )
         editor.putBoolean(
             PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE,
-            AppPreferencesDataStore.getBoolean(context, PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE, true),
+            AppPreferencesDataStore.getBoolean(context, PrefConst.KEY_SMS_BLACKLIST_ACTION_DELETE, false),
         )
         editor.putBoolean(
             PrefConst.KEY_SMS_BLACKLIST_ACTION_BLOCK,
