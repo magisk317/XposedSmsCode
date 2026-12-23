@@ -17,9 +17,6 @@ object PermConst {
     init {
         val smsCodePermissions: MutableList<String> = ArrayList()
 
-        // Backup import or export
-        smsCodePermissions.add(Manifest.permission.READ_EXTERNAL_STORAGE)
-        smsCodePermissions.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
 
         val smsCodePackage = BuildConfig.APPLICATION_ID
         (PACKAGE_PERMISSIONS as MutableMap)[smsCodePackage] = smsCodePermissions
