@@ -77,7 +77,8 @@ __pycache__/
 *.py[cod]
 
 # -------------------------------------------------------------------------
-# Artifact-first escape hatch clones (-PbuildLogicSource / -PkitSource)
+# Artifact-first escape hatch clones (-PbuildLogicSource / -PkitSource / -PuiKitSource)
 # -------------------------------------------------------------------------
 /build-logic/
 /magisk-xposed-kit/
+/magisk-ui-kit/

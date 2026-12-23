@@ -16,7 +16,7 @@ plugins {
     id("magisk.android.library") apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.parcelize) apply false
-    // Pin the KMP plugin versions for the composite build: magisk-ui-kit
+    // Pin the KMP plugin versions for the -PuiKitSource composite: magisk-ui-kit
     // requests org.jetbrains.kotlin.multiplatform with the shared catalog
     // version, but build-logic pulls kotlin-gradle-plugin onto the
     // composite classpath without a version descriptor - Gradle then

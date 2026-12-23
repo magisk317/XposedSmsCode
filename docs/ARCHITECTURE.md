@@ -64,7 +64,7 @@ XposedSmsCode（XSC）是一个 Android/Kotlin LSPosed/Xposed 模块：在宿主
 | `:smscode-core:rule` | `smscode/core/rule/`（子模块） |
 | `:smscode-core:verification` | `smscode/core/verification/`（子模块） |
 | `:smscode-core:db` | `smscode/core/db/`（子模块） |
-| `:magisk-ui-kit`（+ `:billing` / `:update`） | `magisk-ui-kit/`（子模块） |
+| `io.github.magisk317.kit:uikit*`（制品：root / `billing` / `backup` / `governance`） | shared/magisk-ui-kit 的 Maven registry（Wave 2 制品化） |
 | `:magisk-xposed-kit`（+ `:logging` / `:logging-core` / `:diagnostics` / `:permission`） | `magisk-xposed-kit/`（子模块） |
 
 注意 XSC **不接入** `:magisk-xposed-kit:keepalive`——该模块供 xinyi-relay 与
@@ -95,7 +95,7 @@ MiPushFramework 使用，本仓的保活策略留在 `runtime`/`hook` 主项目�
 | 子模块 | 内容 |
 |---|---|
 | `build-logic` | convention 插件（见下节） |
-| `magisk-ui-kit` | 共享 UI chrome：root + `billing` + `update` |
+| `magisk-ui-kit` | 共享 UI chrome 制品线：root + `billing` + `backup` + `governance`（Wave 2 起为 Maven 制品，非子模块） |
 | `magisk-xposed-kit` | 共享 Xposed 能力：logging / logging-core / diagnostics / permission（`keepalive` 仅供 xinyi-relay / MiPushFramework） |
 | `smscode/core` | 共享领域层 7 模块 |
 | `smscode/rules` | 官方验证码规则快照 |
@@ -127,7 +127,7 @@ MiPushFramework 使用，本仓的保活策略留在 `runtime`/`hook` 主项目�
 
 | flavor | 用途 | 状态 |
 |---|---|---|
-| `play` | Play AAB；billing 由 `magisk-ui-kit:billing` 承载（仅 play variant 装配） | 活跃 |
+| `play` | Play AAB；billing 由 `io.github.magisk317.kit:uikit-billing` 制品承载（仅 play variant 装配） | 活跃 |
 | `github` | GitHub APK sideload，完整 hook 能力 | 活跃 |
 | `fdroid` | — | **已暂停**（与 xinyi-relay 对齐）；恢复点为根 `build.gradle.kts` 中 `magiskDistribution {}` 块注释掉的 `flavor("fdroid")` 行 |
 

@@ -140,18 +140,6 @@ android:check:
       bash "$MAGISK_CI_TOOLKIT_DIR/gradle/run_gradle_with_retry.sh" \
         ${MAGISK_GRADLE_ARGS:---warning-mode all} "${selected_tasks[@]}" -PenableKover=true
 
-uikit:duplicates:
-  extends:
-    - .magisk_utility_base
-    - .xposed_android_rules
-  stage: quality
-  tags:
-    - $XPOSED_TEST_RUNNER_TAG
-  before_script:
-    - apk add --no-cache bash ca-certificates curl git python3
-  script:
-    - python3 magisk-ui-kit/tools/uikit_governance.py check-app "$CI_PROJECT_DIR" --name XposedSmsCode --kit "$CI_PROJECT_DIR/magisk-ui-kit"
-
 android:test:
   extends:
     - .magisk_android_base
