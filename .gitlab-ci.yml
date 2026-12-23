@@ -67,6 +67,12 @@ variables:
   GIT_DEPTH: "0"
   GIT_SUBMODULE_STRATEGY: recursive
   GIT_SUBMODULE_DEPTH: "0"
+  # Artifact-first Wave 0: build-logic is no longer a Gradle module of this
+  # build (the magisk.* convention plugins resolve as Maven artifacts); the
+  # gitlink only backs the -PbuildLogicSource escape hatch for local work.
+  # Keeping it out of CI checkouts stops shared guards from scanning it as a
+  # phantom test module. Local submodule updates are unaffected.
+  GIT_SUBMODULE_REGEX: "^(magisk-ui-kit|magisk-xposed-kit|smscode-core|smscode/core|smscode-rules|smscode/rules)$"
   MAGISK_ANDROID_SDKMANAGER_CHANNEL: "3"
   MAGISK_ANDROID_COMPILE_SDK: "DEV"
   MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
