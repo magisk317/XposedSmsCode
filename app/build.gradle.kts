@@ -3,7 +3,6 @@ plugins {
     id("magisk.android.distribution")
     id("magisk.app.signing")
     id("magisk.app.packaging")
-    id("magisk.mobile.gate")
     id(libs.plugins.kotlin.parcelize.get().pluginId)
     id("magisk.android.room")
     id("magisk.android.compose")
@@ -23,13 +22,16 @@ val allowConflictBypass = findProperty("allowConflictBypass")
     ?.toString()
     ?.toBooleanStrictOrNull()
     ?: false
-val mobileEntitlementEnforced = true
-val mobileEntitlementApiOrigin = findProperty("mobileEntitlementApiOrigin")?.toString()
-    ?: "https://activate.magisk317.qzz.io"
-val mobileEntitlementSigningPublicJwk = findProperty("mobileEntitlementSigningPublicJwk")?.toString()
-    ?: """{"kty":"EC","x":"4kPpwUt1wFRuF3EqGq6q57J3YmANf7wyiNH90FNkAbI","y":"U4-E1XK6LjWIXMFNEoSAoik7nD1S07BDb7qAipQd4Ts","crv":"P-256","alg":"ES256","use":"sig","kid":"mobile-entitlement-1"}"""
-fun buildConfigString(value: String): String =
-    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+// Wave 3 artifact-first: the SMS-parser plaintext-log contract mirrors the kit's own
+// verification-runtime test. Source-shaped builds (-PsmscodeCoreSource) export the kit
+// checkout so the host-side mirror assertion runs for real; artifact builds resolve no
+// source and defer to the kit-side contract (see LogChannelContractTest).
+providers.gradleProperty("smscodeCoreSource").orNull?.let { smscodeKitSourcesRoot ->
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        systemProperty("xsc.smscodeKitSourcesRoot", smscodeKitSourcesRoot)
+    }
+}
+
 val generatedSmsCodeRulesAssetsDir = layout.buildDirectory.dir("generated/smscodeRulesAssets")
 val syncSmsCodeRulesAssets = tasks.register<Sync>("syncSmsCodeRulesAssets") {
     val rulesRoot = rootProject.layout.projectDirectory.dir("smscode/rules")
@@ -67,18 +69,25 @@ android {
         buildConfigField("int", "MODULE_VERSION", "$versionCodeInt")
         buildConfigField("boolean", "ALLOW_CONFLICT_BYPASS", allowConflictBypass.toString())
         buildConfigField("String", "B_DOWNLOAD_URL", "\"$relayDownloadUrl\"")
-        buildConfigField("boolean", "MOBILE_ENTITLEMENT_ENFORCED", mobileEntitlementEnforced.toString())
-        buildConfigField("String", "MOBILE_ENTITLEMENT_API_ORIGIN", buildConfigString(mobileEntitlementApiOrigin))
-        buildConfigField("String", "MOBILE_ENTITLEMENT_SIGNING_PUBLIC_JWK", buildConfigString(mobileEntitlementSigningPublicJwk))
     }
 
-    // MOBILE_ENTITLEMENT_CHANNEL and ENABLE_MOBILE_ENTITLEMENT come from the
-    // magisk.mobile.gate plugin so the app and the library modules the hook
-    // process runs from cannot drift apart.
 
     buildFeatures {
         buildConfig = true
         compose = true
+    }
+
+    // Play and github differ in two store-facing SDK decisions. CI passes
+    // -PcompileSdk=DEV for the github jobs and leaves the stable 37.2 platform
+    // for the Play bundle, so AGP never stamps android:testOnly into the artifact
+    // that goes to the store. The Play artifact also has to declare an SDK level
+    // Google Play accepts: Play has not opened Android 38 yet and rejects a
+    // targetSdk 38 bundle with "SDK version used by APK is too high", so only the
+    // play flavor is pinned while github keeps the catalog level (38).
+    productFlavors {
+        named("play") {
+            targetSdk = 37
+        }
     }
 
     sourceSets {
@@ -107,34 +116,34 @@ tasks.named("preBuild") {
     dependsOn(syncSmsCodeRulesAssets, verifySmsCodeRulesIndex)
 }
 
+
 tasks.named("check") {
     dependsOn(verifySmsCodeRulesIndex)
 }
 
 dependencies {
-    implementation(libs.mobile.entitlement.android)
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
     implementation(project(":presentation"))
-    implementation(project(":magisk-ui-kit"))
-    implementation(project(":magisk-ui-kit:governance"))
+    implementation(libs.ui.kit)
+    implementation(libs.uikit.governance.github)
     implementation(project(":hook"))
     implementation(project(":runtime"))
-    implementation(project(":smscode-core:domain"))
-    implementation(project(":smscode-core:runtime"))
-    implementation(project(":smscode-core:verification-runtime"))
-    implementation(project(":smscode-core:rule"))
-    implementation(project(":smscode-core:db"))
-    implementation(project(":smscode-core:verification"))
-    implementation(project(":smscode-core:hook"))
-    implementation(project(":magisk-xposed-kit"))
-    implementation(project(":magisk-xposed-kit:capability"))
-    implementation(project(":magisk-xposed-kit:runtime"))
-    implementation(project(":magisk-xposed-kit:logging"))
+    implementation(libs.smscode.domain)
+    implementation(libs.smscode.runtime)
+    implementation(libs.smscode.verification.runtime)
+    implementation(libs.smscode.rule)
+    implementation(libs.smscode.db)
+    implementation(libs.smscode.verification.asProvider())
+    implementation(libs.smscode.hook)
+    implementation(libs.xposed.kit)
+    implementation(libs.xposed.capability)
+    implementation(libs.xposed.runtime)
+    implementation(libs.xposed.logging)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.livedata.ktx)
     compileOnly(libs.libxposed.api)
-    implementation(project(":magisk-xposed-kit:service"))
+    implementation(libs.xposed.service)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.kotlinx.serialization.json)
@@ -156,6 +165,11 @@ dependencies {
     implementation(libs.koin.compose.viewmodel)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.collections.immutable)
+
+    // R8-only classpath shim: kotlinx-datetime 0.9.x calls
+    // java.time.zone.ZoneRulesProvider.getVersions(), a JDK-internal class that
+    // android.jar does not expose. compileOnly keeps it out of the APK.
+    compileOnly(files(rootProject.file("gradle/r8-shim/java-time-zone-shim.jar")))
 }
 
 val verifyNoLocalVerificationEngine = tasks.register("verifyNoLocalVerificationEngine") {

@@ -36,7 +36,7 @@ class XposedServiceBridgeContractTest {
 
         assertEquals(1, bridgeSource.windowed(KIT_REGISTER.length).count { it == KIT_REGISTER })
         assertTrue("KitServiceBridge.state.collect" in bridgeSource)
-        assertTrue("implementation(project(\":magisk-xposed-kit:service\"))" in appBuild)
+        assertTrue("implementation(libs.xposed.service)" in appBuild)
         assertFalse("implementation(libs.libxposed.service)" in appBuild)
         productionAppFiles(".kt", ".java").forEach { source ->
             assertFalse(HELPER_IMPORT in source.readText(), source.path)

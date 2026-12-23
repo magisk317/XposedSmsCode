@@ -7,7 +7,6 @@ plugins {
     id("magisk.android.distribution")
     // Carries the distribution identity (gate flag + channel) the hook process
     // reports with its diagnostics attributes.
-    id("magisk.mobile.gate")
     id("kotlin-parcelize")
 }
 
@@ -44,21 +43,21 @@ android {
 }
 
 dependencies {
-    implementation(project(":magisk-xposed-kit:runtime"))
-    implementation(project(":magisk-xposed-kit:contract"))
+    implementation(libs.xposed.runtime)
+    implementation(libs.xposed.contract)
     implementation(project(":runtime"))
-    implementation(project(":smscode-core:hook"))
-    implementation(project(":smscode-core:domain"))
-    implementation(project(":smscode-core:rule"))
-    implementation(project(":smscode-core:contract"))
-    implementation(project(":smscode-core:runtime"))
-    implementation(project(":smscode-core:verification-runtime"))
-    implementation(project(":smscode-core:db"))
-    implementation(project(":smscode-core:verification"))
-    implementation(project(":magisk-xposed-kit"))
-    implementation(project(":magisk-xposed-kit:capability"))
-    implementation(project(":magisk-xposed-kit:runtime"))
-    implementation(project(":magisk-xposed-kit:logging"))
+    implementation(libs.smscode.hook)
+    implementation(libs.smscode.domain)
+    implementation(libs.smscode.rule)
+    implementation(libs.smscode.contract)
+    implementation(libs.smscode.runtime)
+    implementation(libs.smscode.verification.runtime)
+    implementation(libs.smscode.db)
+    implementation(libs.smscode.verification.asProvider())
+    implementation(libs.xposed.kit)
+    implementation(libs.xposed.capability)
+    implementation(libs.xposed.runtime)
+    implementation(libs.xposed.logging)
     implementation(libs.androidx.core.ktx)
     compileOnly(libs.libxposed.api)
     testImplementation(libs.junit.jupiter)

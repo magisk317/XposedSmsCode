@@ -1,29 +1,29 @@
 include:
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/android.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/android-release.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/telegram.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/renovate.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/cancel-mr-pipelines.yml
   # Utility-job anchor (alpine, pinned): the GitHub mirror and the README-badge
   # job extend it instead of pinning their own image.
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/utility.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/github-sync.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+    ref: "697570d5f029aa543beba67f032a740b41a0ed6c"
     file: /.gitlab/ci/readme-badges.yml
 
 workflow:
@@ -49,7 +49,7 @@ stages:
 
 variables:
   MAGISK_CI_TOOLKIT_REPOSITORY: "https://gitlab.com/magisk3171/shared/magisk-ci-toolkit.git"
-  MAGISK_CI_TOOLKIT_REF: "fde2ec9c0129a05830435aea005f8ee45b3720d6"
+  MAGISK_CI_TOOLKIT_REF: "697570d5f029aa543beba67f032a740b41a0ed6c"
   MAGISK_CANCEL_OLDER_MR_PIPELINES: "true"
   # All Android jobs (test/detekt/build/bundle/publish) read this tag, which
   # both the arm64 and the Debian ct101 amd64 group runners carry. GitLab
@@ -68,9 +68,9 @@ variables:
   GIT_SUBMODULE_STRATEGY: recursive
   GIT_SUBMODULE_DEPTH: "0"
   MAGISK_ANDROID_SDKMANAGER_CHANNEL: "3"
-  MAGISK_ANDROID_COMPILE_SDK: "37.2"
-  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
-  MAGISK_ANDROID_SDK_PACKAGES: "platform-tools build-tools;37.0.0"
+  MAGISK_ANDROID_COMPILE_SDK: "DEV"
+  MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
+  MAGISK_ANDROID_SDK_PACKAGES: "platform-tools build-tools;38.0.0-rc1"
   MAGISK_GRADLE_ARGS: "--warning-mode all"
   MAGISK_ANDROID_RELEASE_PACKAGE_NAME: "com.github.tianma8023.xposed.smscode"
   MAGISK_ANDROID_RELEASE_PLAY_URL: "https://play.google.com/store/apps/details?id=com.github.tianma8023.xposed.smscode"
@@ -132,21 +132,13 @@ android:check:
         echo "No Android test tasks selected for this change."
         exit 0
       fi
+      selected_file="$(mktemp)"
+      trap 'rm -f "$selected_file"' EXIT
+      printf '%s\n' "$selected" > "$selected_file"
+      python3 "$MAGISK_CI_TOOLKIT_DIR/ci/verify_test_task_mapping.py"         --root "$CI_PROJECT_DIR"         --toolkit "$MAGISK_CI_TOOLKIT_DIR"         --config "$CI_PROJECT_DIR/scripts/config/android-test-tasks.json"         --tasks-file "$selected_file"         --exclude build-logic
       mapfile -t selected_tasks <<< "$selected"
       bash "$MAGISK_CI_TOOLKIT_DIR/gradle/run_gradle_with_retry.sh" \
         ${MAGISK_GRADLE_ARGS:---warning-mode all} "${selected_tasks[@]}" -PenableKover=true
-
-uikit:duplicates:
-  extends:
-    - .magisk_utility_base
-    - .xposed_android_rules
-  stage: quality
-  tags:
-    - $XPOSED_TEST_RUNNER_TAG
-  before_script:
-    - apk add --no-cache bash ca-certificates curl git python3
-  script:
-    - python3 magisk-ui-kit/tools/uikit_governance.py check-app "$CI_PROJECT_DIR" --name XposedSmsCode --kit "$CI_PROJECT_DIR/magisk-ui-kit"
 
 android:test:
   extends:
@@ -164,10 +156,8 @@ android:test:
       when: never
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
     - when: never
-  # Prioritize build so compilation fails fast and releases/APKs are produced
-  # first; detekt and tests run automatically after build and do not depend on
-  # delivery or manual release actions.
-  needs: []
+  # Keep the declared build -> release -> quality stage barrier. Quality jobs
+  # must not use needs: [] or a build-only need, which would bypass release.
   script:
     - |
       set -euo pipefail
@@ -185,6 +175,10 @@ android:test:
         echo "No Android test tasks selected for this change."
         exit 0
       fi
+      selected_file="$(mktemp)"
+      trap 'rm -f "$selected_file"' EXIT
+      printf '%s\n' "$selected" > "$selected_file"
+      python3 "$MAGISK_CI_TOOLKIT_DIR/ci/verify_test_task_mapping.py"         --root "$CI_PROJECT_DIR"         --toolkit "$MAGISK_CI_TOOLKIT_DIR"         --config "$CI_PROJECT_DIR/scripts/config/android-test-tasks.json"         --tasks-file "$selected_file"         --exclude build-logic
       mapfile -t selected_tasks <<< "$selected"
       bash "$MAGISK_CI_TOOLKIT_DIR/gradle/run_gradle_with_retry.sh" \
         ${MAGISK_GRADLE_ARGS:---warning-mode all} "${selected_tasks[@]}" -PenableKover=true
@@ -213,10 +207,15 @@ android:build:
     - $XPOSED_BUILD_RUNNER_TAG
   variables:
     MAGISK_IS_CI_BUILD: "true"
+    # The github channel compiles against the DEV preview platform; staging has to
+    # know that, otherwise it strips the platform the build is about to ask for.
+    MAGISK_ANDROID_COMPILE_SDK: "DEV"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
     MAGISK_ANDROID_BUILD_TASKS: >-
       :app:assembleGithubDebug
       -PbuildSplits
       -PminifyDebug
+      -PcompileSdk=DEV
     # Bind artifact versionCode to the shared allocator: the pipeline iid used to
     # play this role, but Play's own scale runs ahead of it and Google Play compares
     # versionCode, not versionName. The template appends the allocated
@@ -261,7 +260,6 @@ android:ci-script-tests:
     - .magisk_android_base
     - .xposed_android_rules
   stage: quality
-  needs: []
   cache: []
   tags:
     - $XPOSED_TEST_RUNNER_TAG
@@ -279,21 +277,6 @@ android:ci-script-tests:
         exit 1
       fi
 
-android:build-warnings:
-  extends: .magisk_android_build_warnings
-  stage: quality
-  # Delivery first: run after build/release, never block the pipeline.
-  # Pull the build log only when it exists; a failed/absent build still runs
-  # this job (optional + when: always), which then exits 0 with a notice.
-  needs:
-    - job: android:build
-      artifacts: true
-      optional: true
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-      when: never
-    - if: '$CI_COMMIT_BRANCH'
-
 android:detekt:
   extends:
     - .magisk_android_detekt
@@ -302,10 +285,8 @@ android:detekt:
   tags:
     - $XPOSED_TEST_RUNNER_TAG
   allow_failure: true
-  # Prioritize build so compilation fails fast and releases/APKs are produced
-  # first; detekt and tests run automatically after build and do not depend on
-  # delivery or manual release actions.
-  needs: []
+  # Keep the declared build -> release -> quality stage barrier. Quality jobs
+  # must not use needs: [] or a build-only need, which would bypass release.
   artifacts:
     name: "XposedSmsCode-detekt-$CI_COMMIT_REF_SLUG"
     when: always
@@ -320,7 +301,11 @@ security:gitleaks:
     name: ghcr.io/gitleaks/gitleaks:v8.30.1
     entrypoint: [""]
   stage: quality
-  needs: []
+  # git-history scan only: the image ships gitleaks, so the job needs no
+  # Android SDK. Left untagged, it lands on whatever runner accepts untagged
+  # work, which is how it ended up on a dead runner; pin it to arm64.
+  tags:
+    - $XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG
   script:
     - gitleaks detect --source . --redact --no-banner
 
@@ -340,7 +325,9 @@ android:release:apk:
     MAGISK_ANDROID_RELEASE_APK_BUILD_TYPES: "release debug"
     MAGISK_ANDROID_RELEASE_MAX_APK_BYTES: "52428800"
     MAGISK_ANDROID_RELEASE_ALLOW_NON_DEBUGGABLE_DEBUG: "true"
-    MAGISK_ANDROID_RELEASE_GRADLE_EXTRA_ARGS: "-PbuildSplits -PminifyDebug"
+    MAGISK_ANDROID_RELEASE_GRADLE_EXTRA_ARGS: "-PbuildSplits -PminifyDebug -PcompileSdk=DEV"
+    MAGISK_ANDROID_COMPILE_SDK: "DEV"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
   resource_group: xposed-android-release-apk
   # Release chain pinned to the arm64 runner (2026-11-17): the amd64 runner is
   # the release bottleneck.
@@ -364,6 +351,9 @@ android:release:aab:
     - when: never
   variables:
     MAGISK_ANDROID_RELEASE_AAB_TASKS: ":app:bundlePlayRelease"
+    MAGISK_ANDROID_RELEASE_GRADLE_EXTRA_ARGS: "-PcompileSdk=37.2"
+    MAGISK_ANDROID_COMPILE_SDK: "37.2"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
     MAGISK_PLAY_TRACK_OVERRIDE: "production"
   needs:
     - job: android:release:guard
@@ -374,6 +364,10 @@ android:release:aab:
 
 android:release:gitlab:
   extends: .magisk_android_gitlab_release
+  # The shared publisher uploads the prepared asset directory; the local wrapper
+  # adds build-info.json with the version chosen in play-release.env.
+  script:
+    - bash scripts/release/publish_gitlab_release.sh
   resource_group: xposed-android-release-publish
   stage: release
   tags:
@@ -418,6 +412,10 @@ android:ci:aab:
     # Play tracks require a signed, non-debuggable AAB, so this internal diagnostic
     # artifact deliberately uses bundlePlayRelease while keeping the CI log channel.
     MAGISK_IS_CI_BUILD: "true"
+    # The Play bundle must land on a stable platform: the DEV preview alias
+    # set globally only serves the github channel.
+    MAGISK_ANDROID_COMPILE_SDK: "37.2"
+    MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
   script:
     - |
       set -euo pipefail
@@ -433,6 +431,7 @@ android:ci:aab:
       source "$CI_PROJECT_DIR/play-release.env"
       KEYSTORE_FILE="$keystore_path" STORE_PASSWORD="$STORE_PASSWORD" KEY_ALIAS="$KEY_ALIAS" KEY_PASSWORD="$KEY_PASSWORD" \
         bash "$MAGISK_CI_TOOLKIT_DIR/gradle/run_gradle_with_retry.sh" $MAGISK_GRADLE_ARGS :app:bundlePlayRelease \
+          -PcompileSdk="$MAGISK_ANDROID_COMPILE_SDK" \
           -PversionName="$MAGISK_PLAY_VERSION_NAME" -PversionCode="$MAGISK_PLAY_VERSION_CODE"
   artifacts:
     when: always
@@ -562,6 +561,12 @@ sync:github:
   # `git push --tags` pushed every tag in the repository, so a safety net left
   # behind by a history rewrite would have gone public on the next release.
   extends: .magisk_github_sync
+  # Mirror synchronization is a required beta delivery gate. The shared anchor
+  # fails explicitly when the protected GitHub mirror credential is unavailable.
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_COMMIT_TAG'
+    - when: never
   # Kept in the release stage because android:release:github needs the tag to be
   # on GitHub before it creates the release there.
   stage: release

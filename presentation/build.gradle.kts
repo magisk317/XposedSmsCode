@@ -49,21 +49,28 @@ android {
 }
 
 dependencies {
-    implementation(project(":magisk-xposed-kit:contract"))
+    implementation(libs.xposed.contract)
     implementation(libs.okhttp)
     implementation(project(":runtime"))
-    api(project(":magisk-ui-kit"))
-    api(project(":magisk-ui-kit:governance"))
-    implementation(project(":magisk-ui-kit:backup"))
-    implementation(project(":magisk-xposed-kit:logging"))
-    implementation(project(":magisk-xposed-kit:runtime"))
-    implementation(project(":magisk-xposed-kit:diagnostics"))
-    implementation(project(":magisk-xposed-kit:permission"))
-    implementation(project(":smscode-core:domain"))
-    implementation(project(":smscode-core:rule"))
-    implementation(project(":smscode-core:runtime"))
-    implementation(project(":smscode-core:db"))
+    api(libs.ui.kit)
+    api(libs.uikit.governance.github)
+    implementation(libs.uikit.backup)
+    implementation(libs.xposed.logging)
+    implementation(libs.xposed.runtime)
+    implementation(libs.xposed.diagnostics)
+    implementation(libs.xposed.permission)
+    // Root `-t` pm install / third-party installer / session fallback used by
+    // the sideload install-handoff relay for testOnly CI debug packages.
+    implementation(libs.xposed.install)
+    implementation(libs.smscode.domain)
+    implementation(libs.smscode.rule)
+    implementation(libs.smscode.runtime)
+    implementation(libs.smscode.db)
     implementation(libs.androidx.core.ktx)
+    // AppCompatDelegate.setApplicationLocales (in-app language switch) and the
+    // AppCompatActivity locale backport for API < 33; the app theme has been
+    // Theme.AppCompat.DayNight since long before this dependency was declared.
+    implementation(libs.androidx.appcompat)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.material.icons.core)
     implementation(libs.androidx.material.icons.extended)
@@ -72,11 +79,11 @@ dependencies {
     implementation(libs.koin.compose.viewmodel)
     implementation(libs.timber)
     implementation(libs.kotlinx.collections.immutable)
-    implementation(libs.mobile.entitlement.android)
-    add("playImplementation", project(":magisk-ui-kit:billing"))
+    add("playImplementation", libs.uikit.billing)
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockk)
+    testImplementation(libs.koin.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -183,5 +190,5 @@ val verifyNoRuntimeStorageImplLeak = tasks.register("verifyNoRuntimeStorageImplL
 }
 
 tasks.named("check").configure {
-    dependsOn(verifyNoRuntimeStorageImplLeak)
+    dependsOn(verifyNoRuntimeStorageImplLeak, "testGithubDebugUnitTest")
 }

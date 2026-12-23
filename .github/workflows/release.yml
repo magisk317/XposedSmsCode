@@ -141,11 +141,11 @@ jobs:
     if: needs.release-eligibility.outputs.proceed == 'true'
     permissions:
       contents: write
-    uses: magisk317/magisk-ci-toolkit/.github/workflows/release-android.yml@fde2ec9c0129a05830435aea005f8ee45b3720d6
+    uses: magisk317/magisk-ci-toolkit/.github/workflows/release-android.yml@697570d5f029aa543beba67f032a740b41a0ed6c
     with:
       # Must equal the ref above, MAGISK_CI_TOOLKIT_REF and every GitLab
       # include.ref; ci/verify_toolkit_pin.sh in the toolkit checks it.
-      toolkit_ref: fde2ec9c0129a05830435aea005f8ee45b3720d6
+      toolkit_ref: 697570d5f029aa543beba67f032a740b41a0ed6c
       release_tag: ${{ inputs.release_tag }}
       package_name: com.github.tianma8023.xposed.smscode
       release_cert_sha256: 027b936e1d82a606d83599548b8b11e49a2c8ae2588c4a9fbe8311e2c54f103a
@@ -210,11 +210,24 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/resolve-ci-toolkit
         with:
-          ref: fde2ec9c0129a05830435aea005f8ee45b3720d6
+          ref: 697570d5f029aa543beba67f032a740b41a0ed6c
       - name: Setup Android CI
         uses: ./.magisk-ci-toolkit/.github/actions/setup-android-ci
         with:
           checkout: 'false'
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found; cannot accept Android SDK licenses"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
       - name: Run post-release quality gate
         uses: ./.magisk-ci-toolkit/.github/actions/run-gradle-with-retry
         with:
@@ -223,12 +236,6 @@ jobs:
             :presentation:check
             :runtime:check
             :app:check
-            :smscode-core:contract:test
-            :smscode-core:domain:test
-            :smscode-core:hook:testDebugUnitTest
-            :smscode-core:runtime:testDebugUnitTest
-            :smscode-core:verification:detekt
-            :smscode-core:verification:test
             :magisk-xposed-kit:testDebugUnitTest
             :magisk-xposed-kit:logging:jvmTest
             :magisk-xposed-kit:diagnostics:testDebugUnitTest

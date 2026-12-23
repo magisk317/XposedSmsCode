@@ -8,49 +8,15 @@ buildscript {
         mavenCentral()
         gradlePluginPortal()
     }
-    configurations.all {
-        resolutionStrategy {
-            // Java 27 bytecode target: AGP 9.4.1 bundles ASM 9.9 (V26 max) and
-            // rejects major 71. ASM 9.10.1 adds V27; force the family here because
-            // this is the classpath AGP actually runs on (project-level forces do
-            // not reach the plugin classpath). Deliberately outside the managed
-            // block: the dependency-force workflow rewrites that block wholesale
-            // and would drop the comment on its next run.
-            force("org.ow2.asm:asm:9.11.1")
-            force("org.ow2.asm:asm-analysis:9.11.1")
-            force("org.ow2.asm:asm-commons:9.11.1")
-            force("org.ow2.asm:asm-tree:9.11.1")
-            force("org.ow2.asm:asm-util:9.11.1")
-        }
-    }
 }
 
-
-// Java 27 bytecode target, lint side: AGP 9.5.0-rc01's lint-api (32.5.0-rc01)
-// resolves ASM 9.9 (V26 max) on androidLintTool, so lintAnalyze skips every
-// major-71 class with "broken class file?" warnings while the job stays green.
-// The buildscript force above does not reach project configurations; force the
-// same family here until the lint toolchain ships ASM >= 9.10 itself.
-allprojects {
-    configurations.configureEach {
-        if (name == "androidLintTool") {
-            resolutionStrategy {
-                force("org.ow2.asm:asm:9.11.1")
-                force("org.ow2.asm:asm-analysis:9.11.1")
-                force("org.ow2.asm:asm-commons:9.11.1")
-                force("org.ow2.asm:asm-tree:9.11.1")
-                force("org.ow2.asm:asm-util:9.11.1")
-            }
-        }
-    }
-}
 plugins {
-    id("nl.littlerobots.version-catalog-update") version "1.1.2"
+    id("nl.littlerobots.version-catalog-update") version "1.1.3"
     id("magisk.android.application") apply false
     id("magisk.android.library") apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.parcelize) apply false
-    // Pin the KMP plugin versions for the composite build: magisk-ui-kit
+    // Pin the KMP plugin versions for the -PuiKitSource composite: magisk-ui-kit
     // requests org.jetbrains.kotlin.multiplatform with the shared catalog
     // version, but build-logic pulls kotlin-gradle-plugin onto the
     // composite classpath without a version descriptor - Gradle then
@@ -92,7 +58,6 @@ magiskDistribution {
     // flavor("fdroid") { ... }
 }
 
-
 val catalog = libs
 val enableKover = providers.gradleProperty("enableKover")
     .map { it.toBooleanStrictOrNull() ?: false }
@@ -113,15 +78,17 @@ subprojects {
         dependencies {
             "detektPlugins"(catalog.detekt.rules.ktlint)
         }
-        // detekt CLI whitelists JVM targets and 2.0.0-alpha.6 caps at 26, so the
-        // analysis target must not exceed that ceiling even though we emit Java 27
-        // bytecode (the compile target tracks the Gradle daemon JVM, which can be
-        // newer than the bytecode we emit). Revisit when detekt ships V27 support.
+        // detekt derives --jvm-target only from a KotlinJvmCompile task it can see.
+        // Android modules built on AGP's built-in Kotlin expose none, so the
+        // property stays empty and the CLI silently falls back to its own default
+        // target (1.8). Pin the analysis target to the bytecode this project emits
+        // instead of clamping it: the Kotlin that detekt bundles whitelists JVM
+        // targets up to 28.
         tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
-            jvmTarget.set(minOf(catalog.versions.javaBytecode.get().toInt(), 26).toString())
+            jvmTarget.set(catalog.versions.javaBytecode.get())
         }
         tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
-            jvmTarget.set(minOf(catalog.versions.javaBytecode.get().toInt(), 26).toString())
+            jvmTarget.set(catalog.versions.javaBytecode.get())
         }
     }
 
@@ -153,23 +120,10 @@ subprojects {
 
 val mainModuleDependencyViolations = objects.listProperty(String::class.java)
 
-val sharedCoreProjectPaths = listOf(
-    ":smscode-core:contract",
-    ":smscode-core:domain",
-    ":smscode-core:hook",
-    ":smscode-core:rule",
-    ":smscode-core:runtime",
-    ":smscode-core:verification",
-    ":smscode-core:verification-runtime",
-    ":smscode-core:db",
-)
 val forbiddenMainModuleDependencies = buildMap {
     put(":runtime", setOf(":app", ":presentation", ":hook"))
     put(":hook", setOf(":app", ":presentation"))
     put(":presentation", setOf(":app", ":hook"))
-    sharedCoreProjectPaths.forEach { sourcePath ->
-        put(sourcePath, setOf(":app", ":presentation", ":runtime", ":magisk-ui-kit"))
-    }
 }
 
 gradle.projectsEvaluated {
@@ -208,9 +162,10 @@ val verifyMainModuleDependencies = tasks.register("verifyMainModuleDependencies"
 }
 
 val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
-    dependsOn(":smscode-core:verifyModuleBoundaries")
+    // Wave 3: the smscode-core gitlink retired with the artifact switch; the
+    // kit's own repository now runs its verifyModuleBoundaries in its CI.
     group = "verification"
-    description = "Run root module-boundary checks for app/presentation/runtime and shared smscode-core."
+    description = "Run root module-boundary checks for app/presentation/runtime."
 
     dependsOn(
         verifyMainModuleDependencies,
@@ -236,7 +191,7 @@ tasks.register<Exec>("verifyCiToolkitRef") {
 tasks.register("check") {
     group = "verification"
     description = "Run root project verification checks."
-    dependsOn(verifyModuleBoundaries, "verifyNoGlobalWarningMute", "verifyCiToolkitRef")
+    dependsOn(verifyModuleBoundaries, "verifyNoGlobalWarningMute", "verifyCiToolkitRef", ":presentation:check")
 }
 
 tasks.register<Delete>("clean") {
@@ -244,5 +199,4 @@ tasks.register<Delete>("clean") {
 }
 
 // Maintenance task now automatically hooked via magisk.maintenance plugin
-
 
