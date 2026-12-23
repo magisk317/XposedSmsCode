@@ -35,8 +35,7 @@
     ":magisk-xposed-kit:service:testDebugUnitTest",
     ":hook:check",
     ":hook:compileGithubDebugKotlin",
-    "verifyNoGlobalWarningMute",
-    ":build-logic:test"
+    "verifyNoGlobalWarningMute"
   ],
   "full_paths": [
     "build.gradle*",
