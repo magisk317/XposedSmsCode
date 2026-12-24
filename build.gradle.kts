@@ -11,7 +11,7 @@ buildscript {
 }
 
 plugins {
-    id("nl.littlerobots.version-catalog-update") version "1.1.2"
+    id("nl.littlerobots.version-catalog-update") version "1.1.3"
     id("magisk.android.application") apply false
     id("magisk.android.library") apply false
     alias(libs.plugins.kotlin.android) apply false
