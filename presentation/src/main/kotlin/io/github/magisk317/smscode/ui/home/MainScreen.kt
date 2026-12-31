@@ -16,16 +16,13 @@ import androidx.compose.material.icons.rounded.Cottage
 import androidx.compose.material.icons.rounded.Settings
 import io.github.magisk317.uikit.surface.AppIcon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -43,14 +40,6 @@ import io.github.magisk317.smscode.ui.nav.SmsCodeDetailPage
 import io.github.magisk317.smscode.ui.nav.navigateDetail
 import io.github.magisk317.smscode.ui.nav.navigateTopLevel
 import io.github.magisk317.smscode.ui.nav.smsCodeDetailDestinations
-import io.github.magisk317.smscode.ui.performance.NavigationInput
-import io.github.magisk317.smscode.ui.performance.NavigationTransitionStatus
-import io.github.magisk317.smscode.ui.performance.NavigationTransitionToken
-import io.github.magisk317.smscode.ui.performance.TopLevelNavigationPerformanceRecorder
-import io.github.magisk317.smscode.ui.performance.isPageReadyForTransition
-import io.github.magisk317.smscode.ui.performance.resolveNavigationInput
-import io.github.magisk317.smscode.ui.performance.shouldEmitTerminalTransition
-import io.github.magisk317.smscode.ui.performance.shouldStartUserSwipeTransition
 import io.github.magisk317.smscode.ui.record.CodeRecordScreen
 import io.github.magisk317.uikit.pager.rememberMainPagerState
 import io.github.magisk317.uikit.surface.MainTabSpec
@@ -60,29 +49,14 @@ import io.github.magisk317.uikit.surface.rememberIsCompactWidth
 import io.github.magisk317.uikit.surface.rememberMainChromeController
 import io.github.magisk317.uikit.theme.UiKitStyle
 import io.github.magisk317.uikit.theme.currentUiKitStyle
-import io.github.magisk317.xposed.logging.MagiskOtel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import timber.log.Timber
 
 private const val MAIN_PAGE_COUNT = 4
 private const val RECORDS_PAGE_INDEX = 2
-private const val NAVIGATION_EVENT_NAME = "ui.navigation"
-private const val NAVIGATION_LOG_TAG = "NavigationPerf"
 
 /** Tag for tab/pager synchronization diagnostics (mirrors the MiPush manager). */
 private const val NAV_DIAG_TAG = "NavDiag"
-private const val NAVIGATION_REPORT_INTERVAL = 8
-private const val MAX_EMITTED_PERFORMANCE_TOKENS = 256
-
-private fun performanceRouteId(page: Int): String? = when (page) {
-    MainTopLevelPage.OVERVIEW.index -> "overview"
-    MainTopLevelPage.APP_BLOCK.index -> "app-block"
-    MainTopLevelPage.RECORDS.index -> "records"
-    MainTopLevelPage.SETTINGS.index -> "settings"
-    else -> null
-}
 
 private fun shouldShowCompactBottomBar(route: String?, tabRoutes: List<String>): Boolean =
     route == null || route in tabRoutes
@@ -154,13 +128,6 @@ fun MainScreen(
     val onRecordSwipeGestureActiveChanged = remember(recordSwipeGestureArbitrator) {
         recordSwipeGestureArbitrator::onRecordSwipeGestureActiveChanged
     }
-    val performanceRecorder = remember { TopLevelNavigationPerformanceRecorder() }
-    val emittedPerformanceTokens = remember { LinkedHashSet<String>() }
-    val emittedPerformanceCount = remember { intArrayOf(0) }
-    val performanceReportScope = rememberCoroutineScope()
-    var activePerformanceToken by remember { mutableStateOf<NavigationTransitionToken?>(null) }
-    var pendingPerformanceInput by remember { mutableStateOf<NavigationInput?>(null) }
-    var pendingPerformanceTargetPage by remember { mutableStateOf<Int?>(null) }
     var routePagerReconciled by remember { mutableStateOf(false) }
     var lastDispatchedRoute by remember { mutableStateOf<String?>(null) }
     // A detail route stacked over a tab branch (theme, backup, ...) must not let a settled-page
@@ -170,74 +137,7 @@ fun MainScreen(
     val isTopLevelRoute = currentRouteKey != null && currentRouteKey in tabRoutes
     val routePage = MainTopLevelPage.fromRoute(currentRouteKey)
 
-    fun emitTerminalPerformance(
-        token: NavigationTransitionToken,
-        allowMissingFirstFrame: Boolean = false,
-    ) {
-        val result = performanceRecorder.result(token) ?: return
-        if (!shouldEmitTerminalTransition(result, allowMissingFirstFrame)) return
-        if (emittedPerformanceTokens.size >= MAX_EMITTED_PERFORMANCE_TOKENS) {
-            val iterator = emittedPerformanceTokens.iterator()
-            if (iterator.hasNext()) {
-                // Insertion order is eviction order; the entry is bound because advancing the
-                // iterator is the point, not the value it hands back.
-                val eldest = iterator.next()
-                iterator.remove()
-            }
-        }
-        if (!emittedPerformanceTokens.add(token.id)) return
-        // Dispatch telemetry off the main thread to avoid adding to per-frame cost.
-        performanceReportScope.launch(Dispatchers.Default) {
-            Timber.tag(NAVIGATION_LOG_TAG).i(result.toLogLine())
-            MagiskOtel.event(
-                name = NAVIGATION_EVENT_NAME,
-                attributes = result.toTelemetryAttributes(),
-                statusOk = result.status == NavigationTransitionStatus.COMPLETED,
-            )
-        }
-        emittedPerformanceCount[0]++
-        if (emittedPerformanceCount[0] % NAVIGATION_REPORT_INTERVAL == 0) {
-            performanceReportScope.launch(Dispatchers.Default) {
-                Timber.tag(NAVIGATION_LOG_TAG).i(performanceRecorder.report().toLogLine())
-            }
-        }
-    }
-
-    fun startPerformanceTransition(sourcePage: Int, targetPage: Int, input: NavigationInput) {
-        if (sourcePage == targetPage) return
-        val sourceRoute = performanceRouteId(sourcePage) ?: return
-        val targetRoute = performanceRouteId(targetPage) ?: return
-        val previousToken = activePerformanceToken
-        val previousResult = previousToken?.let(performanceRecorder::result)
-        if (previousResult != null &&
-            previousResult.status != NavigationTransitionStatus.CANCELLED &&
-            previousToken.target == targetRoute
-        ) {
-            return
-        }
-        activePerformanceToken = performanceRecorder.start(sourceRoute, targetRoute, input)
-        previousToken?.let { emitTerminalPerformance(it, allowMissingFirstFrame = true) }
-    }
-
-    fun recordPageDataReady(page: Int, cacheHit: Boolean) {
-        val pageRoute = performanceRouteId(page) ?: return
-        activePerformanceToken?.let { token ->
-            if (!isPageReadyForTransition(token, pageRoute)) return@let
-            if (cacheHit) performanceRecorder.cacheHit(token)
-            if (performanceRecorder.dataReady(token)) {
-                emitTerminalPerformance(token)
-            }
-        }
-    }
-
     LaunchedEffect(initialTab) {
-        MainTopLevelPage.fromRoute(initialTab)?.let { targetPage ->
-            startPerformanceTransition(
-                sourcePage = pagerState.pagerState.settledPage,
-                targetPage = targetPage.index,
-                input = NavigationInput.DEEP_LINK,
-            )
-        }
         when (initialTab) {
             AppDestinations.OVERVIEW -> navController.navigateTopLevel(AppDestinations.OVERVIEW)
             AppDestinations.APP_BLOCK -> navController.navigateTopLevel(AppDestinations.APP_BLOCK)
@@ -254,57 +154,8 @@ fun MainScreen(
         }
     }
 
-    val pagerScrollInProgress = pagerState.pagerState.isScrollInProgress
-    val pagerTargetPage = pagerState.pagerState.targetPage
-    val pagerSettledPage = pagerState.pagerState.settledPage
-    LaunchedEffect(
-        pagerScrollInProgress,
-        pagerTargetPage,
-        pagerSettledPage,
-        pagerState.isNavigating,
-    ) {
-        if (shouldStartUserSwipeTransition(
-                isScrollInProgress = pagerScrollInProgress,
-                isProgrammaticNavigation = pagerState.isNavigating,
-                targetPage = pagerTargetPage,
-                settledPage = pagerSettledPage,
-            )
-        ) {
-            startPerformanceTransition(
-                sourcePage = pagerSettledPage,
-                targetPage = pagerTargetPage,
-                input = NavigationInput.SWIPE,
-            )
-        }
-    }
     LaunchedEffect(pagerState.pagerState.currentPage) {
         pagerState.syncPage()
-    }
-    LaunchedEffect(activePerformanceToken) {
-        val token = activePerformanceToken ?: return@LaunchedEffect
-        withFrameNanos { }
-        if (performanceRecorder.firstFrame(token)) {
-            emitTerminalPerformance(token)
-        }
-    }
-    LaunchedEffect(pagerState.pagerState.settledPage, activePerformanceToken) {
-        val token = activePerformanceToken ?: return@LaunchedEffect
-        val settledRoute = performanceRouteId(pagerState.pagerState.settledPage)
-        if (settledRoute == token.target && performanceRecorder.settled(token)) {
-            emitTerminalPerformance(token)
-        }
-    }
-    val currentPerformanceToken by rememberUpdatedState(activePerformanceToken)
-    DisposableEffect(performanceRecorder) {
-        onDispose {
-            currentPerformanceToken?.let { token ->
-                if (performanceRecorder.cancel(token)) {
-                    emitTerminalPerformance(token)
-                } else {
-                    emitTerminalPerformance(token, allowMissingFirstFrame = true)
-                }
-            }
-        }
     }
     LaunchedEffect(currentRouteKey) {
         val landingPage = if (isTopLevelRoute) routePage else null
@@ -361,10 +212,6 @@ fun MainScreen(
             isNavigating = pagerState.isNavigating,
         )
         if (targetPage != null) {
-            if (pendingPerformanceTargetPage != targetPage) {
-                pendingPerformanceInput = NavigationInput.DEEP_LINK
-                pendingPerformanceTargetPage = targetPage
-            }
             routePagerReconciled = false
             val target = MainTopLevelPage.entries[targetPage]
             navLog.event("route-sync animateToPage target=${target.name}")
@@ -378,10 +225,6 @@ fun MainScreen(
             currentPage = pagerState.pagerState.currentPage,
             isNavigating = pagerState.isNavigating,
         )
-        if (routePagerReconciled && pendingPerformanceTargetPage == pagerState.pagerState.currentPage) {
-            pendingPerformanceInput = null
-            pendingPerformanceTargetPage = null
-        }
     }
     LaunchedEffect(pagerState.pagerState.settledPage, isTopLevelRoute) {
         if (!isTopLevelRoute || pagerState.pagerState.settledPage != RECORDS_PAGE_INDEX) {
@@ -440,33 +283,6 @@ fun MainScreen(
                 }
             },
             pagerVisible = miuix || isTopLevelRoute,
-                onChromeTransition = { transition ->
-                    if (transition.targetPage != transition.settledPage) {
-                        val hasPendingInput = pendingPerformanceTargetPage == transition.targetPage
-                        val input = resolveNavigationInput(
-                            pendingTargetPage = pendingPerformanceTargetPage,
-                            pendingInput = pendingPerformanceInput,
-                            observedTargetPage = transition.targetPage,
-                            isProgrammaticNavigation = pagerState.isNavigating,
-                        )
-                        startPerformanceTransition(
-                            sourcePage = transition.settledPage,
-                            targetPage = transition.targetPage,
-                            input = input,
-                        )
-                        if (hasPendingInput) {
-                            pendingPerformanceInput = null
-                            pendingPerformanceTargetPage = null
-                        }
-                    } else {
-                        val token = activePerformanceToken
-                        val settledRoute = performanceRouteId(transition.settledPage)
-                        if (token != null && token.target != settledRoute && performanceRecorder.cancel(token)) {
-                            emitTerminalPerformance(token)
-                            activePerformanceToken = null
-                        }
-                    }
-                },
                 // Only pre-compose one neighbor on each side. Pages further away wait
                 // until the pager scroll brings them into range, which cuts the per-frame
                 // measure/draw surface from 4 pages to 2 during tab transitions.
@@ -507,7 +323,6 @@ fun MainScreen(
                     MainTopLevelPage.OVERVIEW.index -> OverviewScreen(
                         isActive = pageState.isActive,
                         keepDataActive = pageState.isDataActive,
-                        onPageDataReady = { cacheHit -> recordPageDataReady(page, cacheHit) },
                     )
                     MainTopLevelPage.APP_BLOCK.index -> AppConfigScreen(
                         onBack = null,
@@ -516,7 +331,6 @@ fun MainScreen(
                         scrollChromeState = activePageScrollChromeState,
                         isActive = pageState.isActive,
                         keepDataActive = pageState.isDataActive,
-                        onPageDataReady = { cacheHit -> recordPageDataReady(page, cacheHit) },
                     )
                     MainTopLevelPage.RECORDS.index -> CodeRecordScreen(
                         onBack = null,
@@ -525,7 +339,6 @@ fun MainScreen(
                         bottomNavigationPadding = contentPadding.calculateBottomPadding(),
                         isActive = pageState.isActive,
                         keepDataActive = pageState.isDataActive,
-                        onPageDataReady = { cacheHit -> recordPageDataReady(page, cacheHit) },
                         onRecordSwipeGestureActiveChanged = onRecordSwipeGestureActiveChanged,
                     )
                     MainTopLevelPage.SETTINGS.index -> androidx.compose.runtime.CompositionLocalProvider(
@@ -541,7 +354,6 @@ fun MainScreen(
                             refreshTrigger = settingsRefreshTrigger,
                             isActive = pageState.isActive,
                             keepDataActive = pageState.isDataActive,
-                            onPageDataReady = { cacheHit -> recordPageDataReady(page, cacheHit) },
                         )
                     }
                 }
@@ -563,9 +375,6 @@ fun MainScreen(
                 appBlockRefreshTrigger = appBlockRefreshTrigger,
                 scrollChromeState = pageScrollChromeState,
                 themeViewModel = themeViewModel,
-                onPageDataReady = { cacheHit ->
-                    recordPageDataReady(MainTopLevelPage.APP_BLOCK.index, cacheHit)
-                },
             )
         }
     }

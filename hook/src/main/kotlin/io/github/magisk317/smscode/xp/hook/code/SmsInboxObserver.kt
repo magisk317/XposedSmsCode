@@ -10,7 +10,7 @@ import java.util.concurrent.ScheduledExecutorService
 /**
  * XSC wiring for the shared inbox observer.
  *
- * Scanning, routing repair and telemetry live in core. XSC supplies its host
+ * Scanning and routing repair live in core. XSC supplies its host
  * capabilities ([XscHookHostCapabilities] over the runtime bridge) and what to
  * do with a scanned record.
  */

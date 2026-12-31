@@ -4,13 +4,14 @@
 
 ---
 
-## [v27.1.0]
+## [v27.1.0] - 2027-01-01
 
 - 版本：`versionCode 140` / `versionName 27.1.0`。
 - `[feat]` 设置界面全面改版，双轨风格统一。
 - `[feat]` 新增短信黑名单与拦截记录。
 - `[fix]` 修复心跳阻塞导致的短信写入卡顿。#5
 - `[fix]` 改善设置回访加载体验。
+- `[refactor]` 移除匿名技术上报（OTel 事件与设置开关）与导航性能埋点，隐私政策同步改为如实描述。
 - `[deps]` 升级 Kotlin、Gradle、AGP 与相关依赖。
 
 > Full Changelog: https://gitlab.com/magisk3171/XposedSmsCode/-/compare/v3.4.5...v27.1.0

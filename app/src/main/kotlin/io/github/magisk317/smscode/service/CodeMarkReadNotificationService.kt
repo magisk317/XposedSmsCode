@@ -25,8 +25,8 @@ import kotlinx.coroutines.launch
  * mark-as-read action so the notification disappears with the conversation left intact.
  *
  * Requires the user to grant notification access; the settings screen links to the grant page
- * when the toggle is enabled. Every decision is emitted as the `sms.notify_read` OTel event by
- * the shared coordinator, feeding the vendor adaptation backlog (smscode-core docs/vendor-sms-apps.md).
+ * when the toggle is enabled. Every decision is logged by the shared coordinator, which guides
+ * the vendor adaptation backlog (smscode-core docs/vendor-sms-apps.md).
  */
 class CodeMarkReadNotificationService : NotificationListenerService() {
 

@@ -1,5 +1,6 @@
 - Updated to 27.1.0 (140).
 - New SMS blacklist with an intercept log.
 - Redesigned settings with a unified dual-track look.
+- Removed anonymous usage reporting; diagnostics stay on-device only.
 - Updated Kotlin, Gradle, AGP and related dependencies.
 - https://gitlab.com/magisk3171/XposedSmsCode/-/releases

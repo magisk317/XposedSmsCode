@@ -15,8 +15,11 @@ class PrefRestoreTypeRegistryTest {
     @Test
     fun typeOf_legacyBooleanKeys_areBoolean() {
         assertEquals(PrefValueType.BOOLEAN, PrefRestoreTypeRegistry.typeOf(PrefConst.KEY_HIDE_LAUNCHER_ICON))
-        assertEquals(PrefValueType.BOOLEAN, PrefRestoreTypeRegistry.typeOf(PrefConst.KEY_ENABLE_ANALYTICS))
     }
+
+    // A retired preference key left behind in an old backup falls through the
+    // registry to the unknown-key STRING default asserted below; nothing reads
+    // it any more, so the restored entry stays inert instead of throwing.
 
     @Test
     fun typeOf_runtimeLogRetentionDays_isInt() {

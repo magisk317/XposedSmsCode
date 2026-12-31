@@ -57,7 +57,7 @@ conscrypt = "2.10.0"
 asm = "9.10.1"
 libxposed-api = "102.0.0"
 libxposed-service = "102.0.0"
-xposed-kit = "1.0.1"
+xposed-kit = "1.1.0"
 play-app-update = "2.1.0"
 play-feature-delivery = "2.1.0"
 play-services-auth = "22.0.0"
@@ -75,7 +75,7 @@ material-kolor = "5.0.1"
 miuix = "0.9.5-rc06"
 miuix-blur = "0.9.5-rc06"
 uikit = "1.1.0"
-smscode = "1.0.0"
+smscode = "1.1.0"
 [libraries]
 ui-kit = { module = "io.github.magisk317.kit:uikit", version.ref = "uikit" }
 uikit-backup = { module = "io.github.magisk317.kit:uikit-backup", version.ref = "uikit" }
@@ -133,7 +133,6 @@ coil3-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3
 coil3-core = { module = "io.coil-kt.coil3:coil", version.ref = "coil3" }
 conscrypt-openjdk-uber = { module = "org.conscrypt:conscrypt-openjdk-uber", version.ref = "conscrypt" }
 detekt-rules-ktlint = { module = "dev.detekt:detekt-rules-ktlint-wrapper", version.ref = "detekt" }
-firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 hiddenapibypass = { module = "org.lsposed.hiddenapibypass:hiddenapibypass", version.ref = "hiddenapibypass" }

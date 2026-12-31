@@ -61,7 +61,6 @@ import io.github.magisk317.uikit.surface.AppIcon
 import io.github.magisk317.uikit.theme.AppColorRole
 import io.github.magisk317.uikit.theme.appColor
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import java.text.SimpleDateFormat
@@ -103,13 +102,11 @@ fun CodeRecordScreen(
     refreshTrigger: Int = 0,
     isActive: Boolean = true,
     keepDataActive: Boolean = isActive,
-    onPageDataReady: (cacheHit: Boolean) -> Unit = {},
     onRecordSwipeGestureActiveChanged: (Boolean) -> Unit = {},
     viewModel: CodeRecordViewModel = koinViewModel(),
     scrollChromeState: io.github.magisk317.uikit.scroll.ScrollChromeState? = null,
     bottomNavigationPadding: Dp = 0.dp,
 ) {
-    val currentOnPageDataReady by rememberUpdatedState(onPageDataReady)
     val currentOnRecordSwipeGestureActiveChanged by rememberUpdatedState(
         onRecordSwipeGestureActiveChanged,
     )
@@ -220,15 +217,6 @@ fun CodeRecordScreen(
             clipboard.setClipEntry(ClipData.newPlainText(label, text).toClipEntry())
             snackbarHostState.showSnackbar(snackbarText.ifBlank { toastText })
         }
-    }
-
-    LaunchedEffect(isActive) {
-        if (!isActive) return@LaunchedEffect
-        val cacheHit = viewModel.hasRecordSnapshot.value
-        if (!cacheHit) {
-            viewModel.hasRecordSnapshot.first { it }
-        }
-        currentOnPageDataReady(cacheHit)
     }
 
     // Selection State

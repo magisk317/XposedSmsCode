@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +45,6 @@ import io.github.magisk317.uikit.theme.UiKitStyle
 import io.github.magisk317.uikit.theme.currentUiKitStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import org.koin.compose.viewmodel.koinViewModel
 import io.github.magisk317.uikit.text.AppText
 import io.github.magisk317.uikit.text.AppTextRole
@@ -93,11 +91,9 @@ fun AppConfigScreen(
     refreshTrigger: Int = 0,
     isActive: Boolean = true,
     keepDataActive: Boolean = isActive,
-    onPageDataReady: (cacheHit: Boolean) -> Unit = {},
     viewModel: AppConfigViewModel = koinViewModel(),
     scrollChromeState: io.github.magisk317.uikit.scroll.ScrollChromeState? = null,
 ) {
-    val currentOnPageDataReady by rememberUpdatedState(onPageDataReady)
     val apps by viewModel.appsFlow.collectAsStateWithLifecycle()
     val isLoading by viewModel.loadingFlow.collectAsStateWithLifecycle()
     val hasMoreApps by viewModel.hasMoreAppsFlow.collectAsStateWithLifecycle()
@@ -171,15 +167,6 @@ fun AppConfigScreen(
             }
             viewModel.refreshData(force = forceRefresh)
         }
-    }
-
-    LaunchedEffect(isActive) {
-        if (!isActive) return@LaunchedEffect
-        val cacheHit = viewModel.hasLoadedDataFlow.value
-        if (!cacheHit) {
-            viewModel.hasLoadedDataFlow.first { it }
-        }
-        currentOnPageDataReady(cacheHit)
     }
 
     LaunchedEffect(viewModel, isActive) {

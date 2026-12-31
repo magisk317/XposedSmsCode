@@ -122,7 +122,7 @@ class DBProvider : ContentProvider() {
             context?.contentResolver?.notifyChange(uri, null)
         }
         // Strip the request query (e.g. the ipc_token auth parameter) so the token
-        // cannot leak through the returned uri into logs or telemetry.
+        // cannot leak through the returned uri into logs.
         val responseBaseUri = uri.buildUpon().clearQuery().build()
         return Uri.withAppendedPath(responseBaseUri, outcome.id.toString())
             .buildUpon()

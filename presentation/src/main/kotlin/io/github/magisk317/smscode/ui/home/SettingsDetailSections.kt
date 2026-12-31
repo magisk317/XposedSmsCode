@@ -4,7 +4,6 @@
 package io.github.magisk317.smscode.ui.home
 
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.Composable
@@ -13,10 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import io.github.magisk317.smscode.common.constant.Const
 import io.github.magisk317.smscode.common.constant.PrefConst
-import io.github.magisk317.smscode.common.utils.HookPreferenceMirror
-import io.github.magisk317.smscode.presentation.BuildConfig
 import io.github.magisk317.smscode.presentation.R
-import io.github.magisk317.smscode.runtime.common.prefs.AppPreferencesDataStore
 import io.github.magisk317.smscode.runtime.common.utils.BrowserUtils
 import io.github.magisk317.uikit.R as UiKitR
 import io.github.magisk317.uikit.preference.AppArrowItem
@@ -28,7 +24,6 @@ import io.github.magisk317.uikit.preference.RuntimeLogDiagnosticsLayout
 import io.github.magisk317.uikit.preference.RuntimeLogDiagnosticsState
 import io.github.magisk317.uikit.preference.RuntimeLogShareEntryMode
 import io.github.magisk317.uikit.preference.SectionCard
-import io.github.magisk317.xposed.logging.MagiskOtel
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.runtime.mutableStateOf
@@ -258,7 +253,6 @@ internal fun SettingsAboutUpdatesDetailSection(state: SettingsBodyState) {
     val context = state.context
     val markPrefsSaved = state.markPrefsSaved
     var runtimeLogRetentionDays by state.runtimeLogRetentionDays
-    val analyticsEnabled = state.analyticsEnabled
     val allowsLogExport = state.allowsLogExport
     val saveRuntimeLogBundle = state.saveRuntimeLogBundle
     var showRuntimeLogRetentionDialog by state.showRuntimeLogRetentionDialog
@@ -278,9 +272,7 @@ internal fun SettingsAboutUpdatesDetailSection(state: SettingsBodyState) {
                 clearLogTitle = stringResource(id = R.string.runtime_log_clear_confirm_title),
                 clearLogSummary = stringResource(id = R.string.runtime_log_clear_summary),
             ),
-            state = RuntimeLogDiagnosticsState(
-                analyticsEnabled = analyticsEnabled.value,
-            ),
+            state = RuntimeLogDiagnosticsState(),
             callbacks = RuntimeLogDiagnosticsCallbacks(
                 onShareLog = if (allowsLogExport) {
                     { saveRuntimeLogBundle() }
@@ -297,38 +289,6 @@ internal fun SettingsAboutUpdatesDetailSection(state: SettingsBodyState) {
                 } else {
                     {}
                 },
-                onAnalyticsEnabledChange = if (!BuildConfig.DEBUG && !BuildConfig.IS_CI_BUILD) {
-                    { enabled ->
-                        scope.launch {
-                            AppPreferencesDataStore.setBoolean(
-                                context,
-                                PrefConst.KEY_ENABLE_ANALYTICS,
-                                enabled,
-                            )
-                            HookPreferenceMirror.publish(context)
-                            markPrefsSaved()
-                        }
-                        MagiskOtel.configure(
-                            MagiskOtel.Config(
-                                enabled = BuildConfig.DEBUG || BuildConfig.IS_CI_BUILD || enabled,
-                                serviceName = "xposedsmscode",
-                                serviceVersion = BuildConfig.VERSION_NAME,
-                                serviceCommit = BuildConfig.COMMIT_HASH,
-                                projectId = "83955172",
-                                projectName = "XposedSmsCode",
-                                environment = if (BuildConfig.DEBUG) "debug" else if (BuildConfig.IS_CI_BUILD) "ci" else "release",
-                                deviceAttributes =
-                                    mapOf(
-                                        "device.manufacturer" to Build.MANUFACTURER,
-                                        "device.model" to Build.MODEL,
-                                        "os.name" to "android",
-                                        "os.version" to Build.VERSION.RELEASE,
-                                        "os.api_level" to Build.VERSION.SDK_INT.toString(),
-                                    ),
-                            ),
-                        )
-                    }
-                } else null,
             ),
             layout = RuntimeLogDiagnosticsLayout(
                 shareEntryMode = RuntimeLogShareEntryMode.SEPARATE_ITEM,
@@ -337,10 +297,9 @@ internal fun SettingsAboutUpdatesDetailSection(state: SettingsBodyState) {
                         RuntimeLogDiagnosticsItem.SHARE_LOG,
                         RuntimeLogDiagnosticsItem.RETENTION,
                         RuntimeLogDiagnosticsItem.CLEAR_LOG,
-                        RuntimeLogDiagnosticsItem.ANALYTICS,
                     )
                 } else {
-                    listOf(RuntimeLogDiagnosticsItem.ANALYTICS)
+                    emptyList()
                 },
             ),
             enabled = allowsLogExport,

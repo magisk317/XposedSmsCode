@@ -86,9 +86,6 @@ class AppConfigViewModel(
     private var systemApps: Set<String> = emptySet()
     private val persistMutex = Mutex()
 
-    private val _hasLoadedDataFlow = MutableStateFlow(false)
-    val hasLoadedDataFlow: StateFlow<Boolean> = _hasLoadedDataFlow.asStateFlow()
-
     private var isActive = false
     private var refreshJob: Job? = null
     private var filterJob: Job? = null
@@ -301,9 +298,6 @@ class AppConfigViewModel(
                 visibleAppCount = minOf(visibleAppCount, filteredApps.size)
             }
             publishVisibleApps()
-            if (isLoadSucceed) {
-                _hasLoadedDataFlow.value = true
-            }
             filterJob = null
         }
     }

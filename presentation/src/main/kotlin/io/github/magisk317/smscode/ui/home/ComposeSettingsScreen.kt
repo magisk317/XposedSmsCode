@@ -14,7 +14,6 @@ import io.github.magisk317.uikit.theme.currentUiKitStyle
 internal data class SettingsPageRuntime(
     val isActive: Boolean = true,
     val keepDataActive: Boolean = isActive,
-    val onPageDataReady: (cacheHit: Boolean) -> Unit = {},
 )
 
 internal val LocalSettingsPageRuntime = staticCompositionLocalOf { SettingsPageRuntime() }
@@ -32,14 +31,12 @@ fun ComposeSettingsScreen(
     refreshTrigger: Int = 0,
     isActive: Boolean = true,
     keepDataActive: Boolean = isActive,
-    onPageDataReady: (cacheHit: Boolean) -> Unit = {},
     onExit: () -> Unit = {},
 ) {
     CompositionLocalProvider(
         LocalSettingsPageRuntime provides SettingsPageRuntime(
             isActive = isActive,
             keepDataActive = keepDataActive,
-            onPageDataReady = onPageDataReady,
         ),
     ) {
         when (currentUiKitStyle()) {

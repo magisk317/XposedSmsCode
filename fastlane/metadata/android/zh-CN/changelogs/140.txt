@@ -1,5 +1,6 @@
 - 升级至 27.1.0（140）。
 - 新增短信黑名单与拦截记录。
 - 设置界面改版，双轨风格统一。
+- 移除匿名数据上报，诊断信息全部仅存本机。
 - 升级 Kotlin、Gradle、AGP 与相关依赖。
 - https://gitlab.com/magisk3171/XposedSmsCode/-/releases

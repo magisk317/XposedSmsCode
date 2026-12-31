@@ -64,7 +64,6 @@ internal fun ComposeSettingsScreenBody(
     val pageRuntime = LocalSettingsPageRuntime.current
     val isActive = pageRuntime.isActive
     val keepDataActive = pageRuntime.keepDataActive
-    val currentOnPageDataReady by rememberUpdatedState(pageRuntime.onPageDataReady)
 
     var isActivated by remember { mutableStateOf(false) }
 
@@ -129,14 +128,6 @@ internal fun ComposeSettingsScreenBody(
     }
 
     val scrollState = rememberScrollState()
-
-    LaunchedEffect(isActive) {
-        if (!isActive) return@LaunchedEffect
-        // Initial-loading gate removed (xinyi alignment): the activity-scoped ViewModel
-        // preloads at app start, so the body always renders real values; this only reports
-        // the cache-hit signal for navigation performance accounting.
-        currentOnPageDataReady(settingsDataLoaded)
-    }
 
     CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
         Box(modifier = Modifier.fillMaxSize()) {

@@ -51,7 +51,6 @@ internal fun SmsCodeDetailPage(
     appBlockRefreshTrigger: Int,
     scrollChromeState: ScrollChromeState?,
     themeViewModel: SettingsViewModel,
-    onPageDataReady: (Boolean) -> Unit,
 ) {
     val currentEntry by navController.currentBackStackEntryAsState()
     val isActive = currentEntry === entry
@@ -68,7 +67,6 @@ internal fun SmsCodeDetailPage(
             viewModel = appConfigViewModel,
             scrollChromeState = scrollChromeState,
             isActive = isActive,
-            onPageDataReady = onPageDataReady,
         )
         AppDestinations.SMS_CODE_RULES -> SmsCodeRuleListScreen(
             onBack = onBack,

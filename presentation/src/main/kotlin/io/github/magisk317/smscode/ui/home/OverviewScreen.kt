@@ -20,8 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -57,7 +55,6 @@ import io.github.magisk317.uikit.theme.UiKitStyle
 import io.github.magisk317.uikit.theme.currentUiKitStyle
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
@@ -101,9 +98,7 @@ internal class OverviewActions(
 fun OverviewScreen(
     isActive: Boolean = true,
     keepDataActive: Boolean = isActive,
-    onPageDataReady: (cacheHit: Boolean) -> Unit = {},
 ) {
-    val currentOnPageDataReady by rememberUpdatedState(onPageDataReady)
     val context = LocalContext.current
     val activityOwner = context as? ComponentActivity
     val settingsViewModel = if (keepDataActive) {
@@ -133,8 +128,6 @@ fun OverviewScreen(
     var hasFrameworkSnapshot by remember { mutableStateOf(false) }
     var hasRootSnapshot by remember { mutableStateOf(false) }
     var hasAppVersionSnapshot by remember { mutableStateOf(false) }
-    val hasDiagnosticsSnapshot = hasActivationSnapshot && hasFrameworkSnapshot &&
-        hasRootSnapshot && hasAppVersionSnapshot
 
     LaunchedEffect(context, keepDataActive) {
         if (!keepDataActive) return@LaunchedEffect
@@ -178,17 +171,6 @@ fun OverviewScreen(
                 hasAppVersionSnapshot = true
             }
         }
-    }
-
-    LaunchedEffect(isActive) {
-        if (!isActive) return@LaunchedEffect
-        val cacheHit = hasDiagnosticsSnapshot
-        if (!cacheHit) {
-            snapshotFlow {
-                hasActivationSnapshot && hasFrameworkSnapshot && hasRootSnapshot && hasAppVersionSnapshot
-            }.first { it }
-        }
-        currentOnPageDataReady(cacheHit)
     }
 
     val frameworkType = frameworkDiagnostics.moduleInfo?.first ?: stringResource(id = R.string.unknown)

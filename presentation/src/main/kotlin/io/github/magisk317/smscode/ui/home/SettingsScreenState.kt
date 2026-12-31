@@ -95,7 +95,6 @@ internal class SettingsBodyState(
     val manualRefreshing: androidx.compose.runtime.MutableState<Boolean>,
     val launcherIconVisible: androidx.compose.runtime.MutableState<Boolean>,
     val runtimeLogRetentionDays: MutableIntState,
-    val analyticsEnabled: androidx.compose.runtime.MutableState<Boolean>,
     val showRuntimeLogRetentionDialog: androidx.compose.runtime.MutableState<Boolean>,
     val showClearLogConfirmDialog: androidx.compose.runtime.MutableState<Boolean>,
     val showBackupDialog: androidx.compose.runtime.MutableState<Boolean>,
@@ -166,7 +165,6 @@ internal fun rememberSettingsBodyState(
     val launcherIconVisible = settingsSnapshot.launcherIconVisible
     val runtimeLogRetentionDaysState = settingsSnapshot.runtimeLogRetentionDays
     var runtimeLogRetentionDays by runtimeLogRetentionDaysState
-    val analyticsEnabled = rememberPrefBoolean(PrefConst.KEY_ENABLE_ANALYTICS, true)
     val showRuntimeLogRetentionDialog = remember {mutableStateOf(false)}
     val showClearLogConfirmDialog = remember {mutableStateOf(false)}
     val autoInputEnabled = rememberPrefBoolean(PrefConst.KEY_ENABLE_AUTO_INPUT_CODE, true)
@@ -495,7 +493,6 @@ internal fun rememberSettingsBodyState(
         manualRefreshing = manualRefreshingState,
         launcherIconVisible = launcherIconVisible,
         runtimeLogRetentionDays = runtimeLogRetentionDaysState,
-        analyticsEnabled = analyticsEnabled,
         showRuntimeLogRetentionDialog = showRuntimeLogRetentionDialog,
         showClearLogConfirmDialog = showClearLogConfirmDialog,
         showBackupDialog = showBackupDialog,

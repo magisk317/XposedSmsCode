@@ -1,6 +1,6 @@
 # Privacy Policy / 隐私政策
 
-**Effective Date / 生效日期:** 2026-10-20
+**Effective Date / 生效日期:** 2026-12-31
 
 [English Version](#privacy-policy-for-xposedsmscode) | [中文版本](#xposedsmscode-隐私政策)
 
@@ -30,12 +30,14 @@ Our application's core functionality is to extract verification codes from SMS m
 *   Network access is used for update checks/downloads and related release metadata retrieval. No device activation or license service is contacted.
 
 ### 3. Technical Diagnostics
+This application does not collect or transmit anonymous technical diagnostics, usage reporting, or crash reporting. The runtime logs and verification-code records it produces are stored only on your device; a log bundle is created only when you export it yourself, and it goes only to the recipients you choose.
 
 ### 4. Data Retention
+All data this application creates — verification-code records, settings, and runtime logs — stays on your device and is never uploaded. You can delete records in the app at any time, and runtime logs are kept for a configurable number of days. Uninstalling the application removes all of it.
 
 ### 5. Data Sharing and Disclosure
 We **DO NOT** sell, trade, or otherwise transfer your personally identifiable information to outside parties.
-*   We do not integrate analytics or advertising development kits, and we do not have a service that collects your SMS data.
+*   We do not integrate statistics or advertising development kits, and we do not have a service that collects your SMS data.
 *   Verification code content is processed locally on device and is not forwarded by this app to third-party services.
 
 ### 6. Security
@@ -79,8 +81,10 @@ If you have any questions or suggestions about our Privacy Policy, do not hesita
 *   网络访问用于版本检查、更新下载及相关发布信息获取，不会联系设备激活或授权服务。
 
 ### 3. 技术诊断数据
+本应用不采集、不上传任何匿名技术诊断、使用情况上报或崩溃上报。应用产生的运行日志与验证码记录仅保存在您的设备本地；日志包仅在您主动导出时生成，且只发送给您在导出时选择的接收对象。
 
 ### 4. 数据保留
+本应用产生的全部数据——验证码记录、设置项与运行日志——均保存在您的设备本地，不会上传。您可以随时在应用内删除记录，运行日志按您配置的天数保留。卸载应用即全部移除。
 
 ### 5. 数据共享与披露
 我们**不会**向外界出售、交易或以其他方式转移您的个人身份信息。
