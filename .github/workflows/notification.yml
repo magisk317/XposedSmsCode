@@ -30,7 +30,7 @@ jobs:
 
       - uses: ./.github/actions/resolve-ci-toolkit
         with:
-          ref: 4e36dd6e6e9bd9048703d6819be2725d35fa53df
+          ref: ce32c7cff27c89f7a6368a6d389d6da73f44489c
 
       - name: Download artifacts
         if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'beta'

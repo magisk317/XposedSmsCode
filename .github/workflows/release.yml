@@ -141,11 +141,11 @@ jobs:
     if: needs.release-eligibility.outputs.proceed == 'true'
     permissions:
       contents: write
-    uses: magisk317/magisk-ci-toolkit/.github/workflows/release-android.yml@4e36dd6e6e9bd9048703d6819be2725d35fa53df
+    uses: magisk317/magisk-ci-toolkit/.github/workflows/release-android.yml@ce32c7cff27c89f7a6368a6d389d6da73f44489c
     with:
       # Must equal the ref above, MAGISK_CI_TOOLKIT_REF and every GitLab
       # include.ref; ci/verify_toolkit_pin.sh in the toolkit checks it.
-      toolkit_ref: 4e36dd6e6e9bd9048703d6819be2725d35fa53df
+      toolkit_ref: ce32c7cff27c89f7a6368a6d389d6da73f44489c
       release_tag: ${{ inputs.release_tag }}
       package_name: com.github.tianma8023.xposed.smscode
       release_cert_sha256: 027b936e1d82a606d83599548b8b11e49a2c8ae2588c4a9fbe8311e2c54f103a
@@ -210,7 +210,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/resolve-ci-toolkit
         with:
-          ref: 4e36dd6e6e9bd9048703d6819be2725d35fa53df
+          ref: ce32c7cff27c89f7a6368a6d389d6da73f44489c
       - name: Setup Android CI
         uses: ./.magisk-ci-toolkit/.github/actions/setup-android-ci
         with:
