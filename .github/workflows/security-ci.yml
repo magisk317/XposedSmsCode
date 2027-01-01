@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -76,27 +76,27 @@ jobs:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         run: |
           set -u
-          if [ -z "${{GITLAB_TOKEN:-}}" ]; then
+          if [ -z "${GITLAB_TOKEN:-}" ]; then
             echo "::warning::GITLAB_TOKEN unset; skipping source-drift sentinel"
             exit 0
           fi
-          gl_head="$(curl -sf --header "PRIVATE-TOKEN: ${{GITLAB_TOKEN}}" \
-            "https://gitlab.com/api/v4/projects/${{GITLAB_PROJECT_ID}}/repository/commits/beta" \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || {{
+          gl_head="$(curl -sf --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/repository/commits/beta" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || {
             echo "::warning::could not read GitLab beta HEAD; skipping source-drift sentinel"
             exit 0
-          }}
-          if [ "$gl_head" = "${{GITHUB_SHA}}" ]; then
-            echo "GH SHA in sync with GitLab beta ($gl_head)"
+          }
+          if [ "$gl_head" = "${GITHUB_SHA}" ]; then
+            echo "GH SHA in sync with GitLab beta (${gl_head})"
             exit 0
           fi
-          behind="$(curl -sf --header "PRIVATE-TOKEN: ${{GITLAB_TOKEN}}" \
-            "https://gitlab.com/api/v4/projects/${{GITLAB_PROJECT_ID}}/repository/compare?from=${{GITHUB_SHA}}&to=${{gl_head}}" \
+          behind="$(curl -sf --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/repository/compare?from=${GITHUB_SHA}&to=${gl_head}" \
             | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d.get("commits") or []))')" || behind="unknown"
           if [ "$behind" != "unknown" ] && [ "$behind" -gt 50 ]; then
-            echo "::warning::GH mirror is $behind commits behind GitLab beta (gitlab=$gl_head gh=${{GITHUB_SHA}}); sync:github may be broken"
+            echo "::warning::GH mirror is ${behind} commits behind GitLab beta (gitlab=${gl_head} gh=${GITHUB_SHA}); sync:github may be broken"
           else
-            echo "GH SHA differs from GitLab beta (behind=$behind); within tolerance"
+            echo "GH SHA differs from GitLab beta (behind=${behind}); within tolerance"
           fi
 
       - name: Report status to GitLab
@@ -109,7 +109,7 @@ jobs:
             echo "gitleaks job skipped (e.g. dependabot); nothing to report"
             exit 0
           fi
-          if [ -z "${{GITLAB_STATUS_TOKEN:-}}" ]; then
+          if [ -z "${GITLAB_STATUS_TOKEN:-}" ]; then
             echo "GITLAB_STATUS_TOKEN unset; skipping commit status write-back"
             exit 0
           fi
@@ -119,12 +119,12 @@ jobs:
             *) state=failed ;;
           esac
           curl -sf --request POST \
-            "https://gitlab.com/api/v4/projects/${{GITLAB_PROJECT_ID}}/statuses/${{GITHUB_SHA}}" \
-            --header "PRIVATE-TOKEN: ${{GITLAB_STATUS_TOKEN}}" \
-            --data-urlencode "state=$state" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/statuses/${GITHUB_SHA}" \
+            --header "PRIVATE-TOKEN: ${GITLAB_STATUS_TOKEN}" \
+            --data-urlencode "state=${state}" \
             --data-urlencode "name=GH/security-ci/gitleaks" \
             --data-urlencode "ref=beta" \
             --data-urlencode "target_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            --data-urlencode "description=GitHub Actions gitleaks scan: $state" \
-            && echo "GitLab commit status written: $state" \
+            --data-urlencode "description=GitHub Actions gitleaks scan: ${state}" \
+            && echo "GitLab commit status written: ${state}" \
             || echo "::warning::GitLab status write-back failed (visible-only by policy; not a gate)"
