@@ -1,0 +1,104 @@
+name: Security CI - Gitleaks
+
+# Mirrors GitLab security:gitleaks (.gitlab-ci.yml). Job body is the MiPush
+# GH donor shape (already green in run 51817763596): same pinned image, same
+# flags, fetch-depth 0 so both platforms scan the same history. No submodules:
+# GitLab does not initialize them for this job either, and gitlinks are just
+# pointers in the tree being scanned.
+on:
+  push:
+    branches: [beta]
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITHUB_TOKEN: ${{ secrets.GH_PAT != '' && secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+  # GitLab project numeric for the drift sentinel and the commit-status
+  # write-back below (glab api projects/<path> --jq .id, 2027-01-01).
+  GITLAB_PROJECT_ID: "83955172"
+
+jobs:
+  gitleaks:
+    name: Gitleaks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    if: github.actor != 'dependabot[bot]'
+    container:
+      image: ghcr.io/gitleaks/gitleaks:v8.30.1
+      options: --entrypoint ""
+
+    steps:
+      - name: Source-drift sentinel (warn-only)
+        # If sync:github ever breaks, the schedule would keep scanning stale
+        # SHAs and look green. Compare GitLab beta HEAD against GITHUB_SHA;
+        # warn-only by design, it never fails the run. Inside the gitleaks
+        # image there is no curl/python3, so this degrades to a warning line
+        # and exits 0 (warn-only self-compatible by design).
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_TOKEN:-}" ]; then
+            echo "::warning::GITLAB_TOKEN unset; skipping source-drift sentinel"
+            exit 0
+          fi
+          gl_head="$(curl -sf --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/repository/commits/beta" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || {
+            echo "::warning::could not read GitLab beta HEAD; skipping source-drift sentinel"
+            exit 0
+          }
+          if [ "$gl_head" = "${GITHUB_SHA}" ]; then
+            echo "GH SHA in sync with GitLab beta (${gl_head})"
+            exit 0
+          fi
+          behind="$(curl -sf --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/repository/compare?from=${GITHUB_SHA}&to=${gl_head}" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d.get("commits") or []))')" || behind="unknown"
+          if [ "$behind" != "unknown" ] && [ "$behind" -gt 50 ]; then
+            echo "::warning::GH mirror is ${behind} commits behind GitLab beta (gitlab=${gl_head} gh=${GITHUB_SHA}); sync:github may be broken"
+          else
+            echo "GH SHA differs from GitLab beta (behind=${behind}); within tolerance"
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks
+        run: gitleaks detect --source . --redact --no-banner
+
+      - name: Report status to GitLab
+        if: always()
+        continue-on-error: true
+        env:
+          GITLAB_STATUS_TOKEN: ${{ secrets.GITLAB_STATUS_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_STATUS_TOKEN:-}" ]; then
+            echo "GITLAB_STATUS_TOKEN unset; skipping commit status write-back"
+            exit 0
+          fi
+          case "${{ job.status }}" in
+            success) state=success ;;
+            cancelled) state=canceled ;;
+            *) state=failed ;;
+          esac
+          curl -sf --request POST \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/statuses/${GITHUB_SHA}" \
+            --header "PRIVATE-TOKEN: ${GITLAB_STATUS_TOKEN}" \
+            --data-urlencode "state=${state}" \
+            --data-urlencode "name=GH/security-ci/gitleaks" \
+            --data-urlencode "ref=beta" \
+            --data-urlencode "target_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --data-urlencode "description=GitHub Actions gitleaks scan: ${state}" \
+            && echo "GitLab commit status written: ${state}" \
+            || echo "::warning::GitLab status write-back failed (visible-only by policy; not a gate)"
