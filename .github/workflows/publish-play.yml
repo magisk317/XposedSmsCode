@@ -66,7 +66,7 @@ jobs:
         # Cross-run pull from a CI AAB run in this repository (bundle,
         # mapping, play-release.env). A wrong, foreign or expired run id
         # fails here, loudly, before anything reaches Google Play.
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ci-aab
           run-id: ${{ inputs.ci_aab_run_id }}
@@ -109,7 +109,7 @@ jobs:
       - name: Upload publish status
         # Mirrors the GitLab dotenv artifact (play-release-status.env).
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: play-release-status
           path: play-release-status.env

@@ -266,7 +266,7 @@ jobs:
             ${MAGISK_GRADLE_ARGS:---warning-mode all} "${selected_tasks[@]}" -PenableKover=true
       - name: Upload JUnit results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: XposedSmsCode-test-${{ github.run_number }}
           if-no-files-found: warn
