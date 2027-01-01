@@ -227,7 +227,13 @@ jobs:
             echo "::error::sdkmanager not found; cannot accept Android SDK licenses"
             exit 1
           fi
-          yes | "$SDKMANAGER" --licenses >/dev/null
+          printf 'y\n%.0s' {1..64} | "$SDKMANAGER" --licenses >"$RUNNER_TEMP/sdk-licenses.log" || true
+          if grep -q "All SDK package licenses accepted" "$RUNNER_TEMP/sdk-licenses.log"; then
+            echo "SDK licenses accepted"
+          else
+            echo "::warning::license acceptance summary not found; last log lines:"
+            tail -n 20 "$RUNNER_TEMP/sdk-licenses.log"
+          fi
       - name: Run post-release quality gate
         uses: ./.magisk-ci-toolkit/.github/actions/run-gradle-with-retry
         with:
