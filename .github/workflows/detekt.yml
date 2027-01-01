@@ -141,21 +141,61 @@ jobs:
           import sys
           from pathlib import Path
 
+          # upload-sarif rejects multiple runs sharing one category (code
+          # scanning platform rule, changelog 2025-07-21). Merge every module's
+          # single run into ONE run: concatenate results, rewrite artifact uris
+          # to repo-root-relative (module-dir prefixed), drop uriBaseIds. The
+          # driver.rules table is project-wide identical (one detekt config),
+          # so run 0's tool block is reused verbatim and result.rule indexes
+          # stay valid; no remapping needed.
+          def fix_artifact(art, module_dir):
+              if not isinstance(art, dict):
+                  return
+              uri = art.get("uri") or ""
+              if uri.startswith("file://"):
+                  uri = uri[len("file://"):]
+              art.pop("uriBaseId", None)
+              if uri.startswith("/"):
+                  marker = "/" + module_dir + "/" if module_dir else None
+                  if marker and marker in uri:
+                      uri = uri.split(marker, 1)[1]
+                  else:
+                      uri = uri.lstrip("/")
+              if module_dir and uri and not uri.startswith(module_dir + "/"):
+                  uri = module_dir + "/" + uri
+              if uri:
+                  art["uri"] = uri
+
           inputs = [Path(path) for path in sys.argv[1:]]
-          merged = None
-          merged_runs = []
+          schema = None
+          version = None
+          tool = None
+          merged_results = []
 
           for path in inputs:
               data = json.loads(path.read_text())
-              if merged is None:
-                  merged = data
-                  merged["runs"] = []
-              merged_runs.extend(data.get("runs") or [])
+              schema = schema or data.get("$schema")
+              version = version or data.get("version")
+              text = str(path).replace("\\", "/")
+              if "/build/reports/detekt/" in text:
+                  module_dir = text.rsplit("/build/reports/detekt/", 1)[0]
+              else:
+                  module_dir = ""
+              if module_dir.startswith("./"):
+                  module_dir = module_dir[2:]
+              for run in data.get("runs") or []:
+                  if tool is None:
+                      tool = run.get("tool")
+                  for result in run.get("results") or []:
+                      for loc in result.get("locations") or []:
+                          fix_artifact((loc.get("physicalLocation") or {}).get("artifactLocation"), module_dir)
+                      for rel in result.get("relatedLocations") or []:
+                          fix_artifact((rel.get("physicalLocation") or {}).get("artifactLocation"), module_dir)
+                      merged_results.append(result)
 
-          if merged is None:
-              raise SystemExit("No SARIF inputs")
-
-          merged["runs"] = merged_runs
+          merged = {"version": version or "2.1.0", "runs": [{"tool": tool, "results": merged_results}]}
+          if schema:
+              merged["$schema"] = schema
           Path("merged-sarif/detekt.sarif").write_text(json.dumps(merged))
           PY
           echo "exists=true" >> "$GITHUB_OUTPUT"
