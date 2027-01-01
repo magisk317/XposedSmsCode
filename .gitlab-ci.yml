@@ -70,6 +70,8 @@ variables:
   GIT_SUBMODULE_DEPTH: "0"
   MAGISK_ANDROID_SDKMANAGER_CHANNEL: "3"
   MAGISK_ANDROID_COMPILE_SDK: "DEV"
+  # Telegram announcements resolve bare #N changelog references here.
+  MAGISK_TELEGRAM_ISSUE_BASE: "https://gitlab.com/magisk3171/XposedSmsCode"
   MAGISK_ANDROID_COMPILE_SDK_PACKAGE: "platforms;android-38.0-beta2"
   MAGISK_ANDROID_SDK_PACKAGES: "platform-tools build-tools;38.0.0-rc1"
   MAGISK_GRADLE_ARGS: "--warning-mode all"
