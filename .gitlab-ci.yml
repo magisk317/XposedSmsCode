@@ -86,6 +86,15 @@ variables:
   MAGISK_RENOVATE_REPOSITORY: "magisk3171/XposedSmsCode"
   XPOSED_GITLAB_LINUX_AMD64_RUNNER_TAG: "magisk-amd64-linux"
   XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG: "magisk-arm64-linux"
+  # B0-mid (2027-01-01): the lightweight mechanics jobs (telegram:ci,
+  # sync:github, sync:readme-badges) and the MR-only android:check gate run on
+  # the GitLab-hosted small Linux runner; measured budget ~190/400 free-tier
+  # compute minutes per month. renovate:gitlab deliberately stays on the
+  # self-hosted pool (it alone would eat ~320 min/month = 80% of the quota).
+  # Rollback = flip these two variables back (project CI/CD override or revert
+  # this commit); the next pipeline is back on the self-hosted tags.
+  XPOSED_MECH_RUNNER_TAG: "saas-linux-small-amd64"
+  XPOSED_CHECK_RUNNER_TAG: "saas-linux-small-amd64"
 
 .xposed_android_rules:
   cache: []
@@ -114,7 +123,7 @@ android:check:
     - .magisk_android_build
     - .xposed_android_rules
   tags:
-    - $XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG
+    - $XPOSED_CHECK_RUNNER_TAG
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - when: never
@@ -517,7 +526,7 @@ telegram:ci:
   stage: release
   allow_failure: true
   tags:
-    - $XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG
+    - $XPOSED_MECH_RUNNER_TAG
   variables:
     MAGISK_TELEGRAM_PROJECT_TAG: "📌 #XposedSmsCode"
     MAGISK_TELEGRAM_PROJECT_NAME: "XposedSmsCode"
@@ -555,6 +564,9 @@ sync:github:
   # `git push --tags` pushed every tag in the repository, so a safety net left
   # behind by a history rewrite would have gone public on the next release.
   extends: .magisk_github_sync
+  # Tag override is the documented consumer knob of the shared anchor.
+  tags:
+    - $XPOSED_MECH_RUNNER_TAG
   # Mirror synchronization is a required beta delivery gate. The shared anchor
   # fails explicitly when the protected GitHub mirror credential is unavailable.
   rules:
@@ -597,4 +609,4 @@ sync:readme-badges:
     - .magisk_utility_base
     - .magisk_readme_badges
   tags:
-    - $XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG
+    - $XPOSED_MECH_RUNNER_TAG
