@@ -1,0 +1,302 @@
+name: Android Tests
+
+# Mirrors GitLab android:test (.gitlab-ci.yml). The selector/verify/runner
+# trio is ported verbatim from the GitLab job script; the SDK coordinate
+# variables (compileSdk, platform package, extra packages, sdkmanager
+# channel) are parsed from this repository's own .gitlab-ci.yml at run time,
+# so a beta-side pin bump (e.g. the next platform beta) needs no edit here.
+# The GitLab job runs behind a build->release->quality stage barrier; on
+# GitHub the leg stands alone on push to beta -- gradle does not consume the
+# GitLab-side stage artifacts, and the GH result is deliberately non-blocking
+# for GitLab (visible commit status only, see the write-back step).
+
+on:
+  push:
+    branches: [beta]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GITHUB_TOKEN: ${{ secrets.GH_PAT != '' && secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+  # GitLab project numeric for the drift sentinel and the commit-status
+  # write-back below (glab api projects/<path> --jq .id, 2027-01-01).
+  GITLAB_PROJECT_ID: "83955172"
+  # Mirrors the GitLab pipeline's MAGISK_CI_TOOLKIT_DIR; the composite action
+  # materializes the checkout at this path.
+  MAGISK_CI_TOOLKIT_DIR: ${{ github.workspace }}/.magisk-ci-toolkit
+
+jobs:
+  android-test:
+    name: Android tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    if: github.actor != 'dependabot[bot]'
+    steps:
+      - name: Source-drift sentinel (warn-only)
+        # If sync:github ever breaks, the schedule would keep testing stale
+        # SHAs and look green. Compare GitLab beta HEAD against GITHUB_SHA;
+        # warn-only by design, it never fails the run.
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_TOKEN:-}" ]; then
+            echo "::warning::GITLAB_TOKEN unset; skipping source-drift sentinel"
+            exit 0
+          fi
+          gl_head="$(curl -sf --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/repository/commits/beta" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" || {
+            echo "::warning::could not read GitLab beta HEAD; skipping source-drift sentinel"
+            exit 0
+          }
+          if [ "$gl_head" = "${GITHUB_SHA}" ]; then
+            echo "GH SHA in sync with GitLab beta (${gl_head})"
+            exit 0
+          fi
+          behind="$(curl -sf --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/repository/compare?from=${GITHUB_SHA}&to=${gl_head}" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d.get("commits") or []))')" || behind="unknown"
+          if [ "$behind" != "unknown" ] && [ "$behind" -gt 50 ]; then
+            echo "::warning::GH mirror is ${behind} commits behind GitLab beta (gitlab=${gl_head} gh=${GITHUB_SHA}); sync:github may be broken"
+          else
+            echo "GH SHA differs from GitLab beta (behind=${behind}); within tolerance"
+          fi
+      - name: Configure GitLab submodule credentials
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          if [[ -z "$GITLAB_TOKEN" ]]; then
+            echo "::error::GITLAB_TOKEN secret is not set; cannot clone gitlab.com submodules"
+            exit 1
+          fi
+          git config --global http.https://gitlab.com/.extraheader "AUTHORIZATION: basic $(printf 'oauth2:%s' "$GITLAB_TOKEN" | base64 -w0)"
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: ./.github/actions/resolve-ci-toolkit
+      - name: Setup Android CI
+        uses: ./.magisk-ci-toolkit/.github/actions/setup-android-ci
+        with:
+          checkout: 'false'
+          # The toolkit defaults to 26, but this project targets 27 (see
+          # gradle/libs.versions.toml: java / javaBytecode). GitLab never sees
+          # a gap because its runner image ships 27 -- only a GitHub-hosted
+          # runner has to install it.
+          java-version: '27'
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found; cannot accept Android SDK licenses"
+            exit 1
+          fi
+          # sdkmanager exits after the last prompt; yes then receives SIGPIPE.
+          # Capture sdkmanager's status explicitly so that expected writer exit
+          # does not fail CI while a real license failure still does.
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --licenses >/dev/null
+          sdkmanager_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          set -e
+          if [ "$sdkmanager_status" -ne 0 ]; then
+            exit "$sdkmanager_status"
+          fi
+      - name: Bake DEV compileSdk channel (mirror of the toolkit before_script)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found on the runner image"
+            exit 1
+          fi
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+
+          # Read a top-level `variables:` key from the mirrored .gitlab-ci.yml.
+          # Quoted form first, bare form as fallback; empty means the repo
+          # does not set the key and the toolkit default applies.
+          read_var() {
+            local key="$1" value=""
+            value="$(sed -n "s/^  ${key}: *\"\(.*\)\".*/\1/p" .gitlab-ci.yml | head -n 1)"
+            if [ -z "$value" ]; then
+              value="$(sed -n "s/^  ${key}: *\(.[^ ]*\) *$/\1/p" .gitlab-ci.yml | head -n 1)"
+            fi
+            printf '%s' "$value"
+          }
+
+          compile_sdk="$(read_var MAGISK_ANDROID_COMPILE_SDK)"
+          if [ -z "$compile_sdk" ] && [ -f gradle/libs.versions.toml ]; then
+            compile_sdk="$(sed -n 's/^compileSdk[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' gradle/libs.versions.toml | head -n 1)"
+          fi
+          compile_sdk="${compile_sdk#android-}"
+          [ -n "$compile_sdk" ] || { echo "::error::cannot resolve compileSdk from .gitlab-ci.yml or libs.versions.toml"; exit 1; }
+
+          channel="$(read_var MAGISK_ANDROID_SDKMANAGER_CHANNEL)"
+          : "${channel:=0}"
+          platform_package="$(read_var MAGISK_ANDROID_COMPILE_SDK_PACKAGE)"
+          sdk_packages="$(read_var MAGISK_ANDROID_SDK_PACKAGES)"
+          : "${sdk_packages:=platform-tools}"
+
+          # Preview request = bare codename or beta-shaped version (same
+          # predicate as the toolkit's magisk_android_is_preview_request).
+          is_preview=0
+          case "$compile_sdk" in
+            *beta*|*Beta*|*BETA*|*canary*|*Canary*|*CANARY*|*preview*|*Preview*|*PREVIEW*) is_preview=1 ;;
+            *[!0-9.]*) is_preview=1 ;;
+          esac
+          if [ "$is_preview" = 1 ] && [ -z "$platform_package" ]; then
+            platform_package="$(sed -n 's/.*MAGISK_ANDROID_PREVIEW_PACKAGE: *"\([^"]*\)".*/\1/p' "$MAGISK_CI_TOOLKIT_DIR/.gitlab/ci/android.yml" | head -n 1)"
+          fi
+          if [ "$is_preview" = 1 ] && [ -z "$platform_package" ]; then
+            echo "::error::preview compileSdk '$compile_sdk' but no platform package found"
+            exit 1
+          fi
+
+          install_pkgs=()
+          [ -n "$platform_package" ] && install_pkgs+=("$platform_package")
+          read -r -a extra_pkgs <<< "$sdk_packages"
+          install_pkgs+=("${extra_pkgs[@]}")
+          build_tools="$(printf '%s\n' "${extra_pkgs[@]}" | sed -n 's/^build-tools;\(.*\)$/\1/p' | head -n 1)"
+          : "${build_tools:?MAGISK_ANDROID_SDK_PACKAGES must include a build-tools package}"
+
+          echo "Installing SDK packages (channel $channel) into $SDK_ROOT: ${install_pkgs[*]}"
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel="$channel" "${install_pkgs[@]}" >/dev/null
+          sdkmanager_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          set -e
+          if [ "$sdkmanager_status" -ne 0 ]; then
+            echo "::error::sdkmanager failed installing ${install_pkgs[*]}"
+            exit "$sdkmanager_status"
+          fi
+
+          request="$compile_sdk"
+          wanted="$SDK_ROOT/platforms/android-$request"
+          if [ "$is_preview" = 1 ] && [ ! -d "$wanted" ]; then
+            source_dir="$SDK_ROOT/platforms/${platform_package#platforms;}"
+            [ -d "$source_dir" ] || { echo "::error::$source_dir missing after install"; exit 1; }
+            echo "Renaming $(basename "$source_dir") -> android-$request: single identity for compileSdk '$request'"
+            mv -- "$source_dir" "$wanted"
+            # Only the package id is rewritten; ApiLevel/CodeName stay exactly
+            # as Google shipped them -- that is the identity Gradle reads.
+            sed -i -e "s#platforms;android-[A-Za-z0-9._-]*#platforms;android-${request}#g" "$wanted/package.xml"
+          fi
+          [ -d "$wanted" ] || { echo "::error::platforms/android-$request absent for compileSdk '$request'"; exit 1; }
+
+          # Identity guard (toolkit converge pass): the directory answering a
+          # preview request must prove it is a preview -- a bare codename
+          # request on its exact CodeName, a beta-shaped request on carrying
+          # any CodeName at all (stable platforms carry none).
+          if [ "$is_preview" = 1 ]; then
+            codename="$(sed -n 's/^AndroidVersion.CodeName=\(.*\)$/\1/p' "$wanted/source.properties" | tr -d '\r' | tr -d '[:space:]')"
+            case "$request" in
+              *[!0-9.]*)
+                expected="$(printf '%s' "$request" | LC_ALL=C tr '[:lower:]' '[:upper:]')"
+                if [ "$(printf '%s' "$codename" | LC_ALL=C tr '[:lower:]' '[:upper:]')" != "$expected" ]; then
+                  echo "::error::android-$request reports AndroidVersion.CodeName='$codename', expected '$expected': the platform on disk is not the preview this job asked for"
+                  exit 1
+                fi
+                ;;
+              *)
+                if [ -z "$codename" ]; then
+                  echo "::error::android-$request carries no AndroidVersion.CodeName, so it is a stable platform and cannot answer the preview request '$request'"
+                  exit 1
+                fi
+                ;;
+            esac
+            api_level="$(sed -n 's/^AndroidVersion.ApiLevel=\(.*\)$/\1/p' "$wanted/source.properties" | tr -d '\r' | tr -d '[:space:]')"
+            echo "compileSdk '$request' resolved to platforms/android-$request (ApiLevel=${api_level:-<none>}, CodeName=${codename:-<none>})."
+          fi
+
+          {
+            echo "MAGISK_ANDROID_AAPT2_OVERRIDE=$SDK_ROOT/build-tools/$build_tools/aapt2"
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+          } >> "$GITHUB_ENV"
+      - name: Select tasks and run tests
+        shell: bash
+        env:
+          MAGISK_GRADLE_ARGS: "--warning-mode all"
+          CI_PROJECT_DIR: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          # The selector itself can fail (bad config, broken toolkit checkout). A command
+          # substitution keeps its exit status, unlike `mapfile < <(...)`, which would leave
+          # an empty list and let this job report success without running a single test.
+          if ! selected="$(python3 "$MAGISK_CI_TOOLKIT_DIR/ci/select_gradle_tasks.py" \
+              --root "$CI_PROJECT_DIR" \
+              --toolkit "$MAGISK_CI_TOOLKIT_DIR" \
+              --config "$CI_PROJECT_DIR/scripts/config/android-test-tasks.json")"; then
+            echo "the test task selector failed; refusing to report a passing job with no tests" >&2
+            exit 1
+          fi
+          if [[ -z "$selected" ]]; then
+            echo "No Android test tasks selected for this change."
+            exit 0
+          fi
+          selected_file="$(mktemp)"
+          trap 'rm -f "$selected_file"' EXIT
+          printf '%s\n' "$selected" > "$selected_file"
+          python3 "$MAGISK_CI_TOOLKIT_DIR/ci/verify_test_task_mapping.py"         --root "$CI_PROJECT_DIR"         --toolkit "$MAGISK_CI_TOOLKIT_DIR"         --config "$CI_PROJECT_DIR/scripts/config/android-test-tasks.json"         --tasks-file "$selected_file"         --exclude build-logic
+          mapfile -t selected_tasks <<< "$selected"
+          # SC2086: MAGISK_GRADLE_ARGS is a word-split option list by design
+          # (identical expansion to the GitLab job script).
+          # shellcheck disable=SC2086
+          bash "$MAGISK_CI_TOOLKIT_DIR/gradle/run_gradle_with_retry.sh" \
+            ${MAGISK_GRADLE_ARGS:---warning-mode all} "${selected_tasks[@]}" -PenableKover=true
+      - name: Upload JUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: XposedSmsCode-test-${{ github.run_number }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            **/build/test-results/**/TEST-*.xml
+            **/build/reports/kover/**
+      - name: Report status to GitLab
+        if: always()
+        continue-on-error: true
+        env:
+          GITLAB_STATUS_TOKEN: ${{ secrets.GITLAB_STATUS_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_STATUS_TOKEN:-}" ]; then
+            echo "GITLAB_STATUS_TOKEN unset; skipping commit status write-back"
+            exit 0
+          fi
+          case "${{ job.status }}" in
+            success) state=success ;;
+            cancelled) state=canceled ;;
+            *) state=failed ;;
+          esac
+          curl -sf --request POST \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/statuses/${GITHUB_SHA}" \
+            --header "PRIVATE-TOKEN: ${GITLAB_STATUS_TOKEN}" \
+            --data-urlencode "state=${state}" \
+            --data-urlencode "name=GH/android-tests/android:test" \
+            --data-urlencode "ref=beta" \
+            --data-urlencode "target_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --data-urlencode "description=GitHub Actions android:test: ${state}" \
+            && echo "GitLab commit status written: ${state}" \
+            || echo "::warning::GitLab status write-back failed (visible-only by policy; not a gate)"
