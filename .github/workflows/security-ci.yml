@@ -11,11 +11,12 @@ name: Security CI - Gitleaks
 #    the GitLab status write-back only ever warned inside it (3x first runs).
 #    They now live in the native `report` job, which keeps the
 #    GH/security-ci/gitleaks status consistent with the other GH/* contexts.
-#  - actions/checkout leaves a detached HEAD with no local refs/heads, and
-#    gitleaks enumerates local branches: all three first runs reported
-#    "0 commits scanned" and looked green. "Materialize scan branch" fixes
-#    that; GitLab runners always check out a real branch, so both platforms
-#    then scan the same history surface.
+#  - First runs were green but vacuous: the GH scan covered "0 commits"
+#    because gitleaks execs system git and the container-vs-workspace
+#    ownership guard silently emptied the commit list (the same guard later
+#    crashed run 53115286970). A job-level GIT_CONFIG_COUNT safe.directory
+#    injection fixes the scan; "Materialize scan branch" keeps the ref shape
+#    equivalent to GitLab's real branch checkout.
 
 on:
   push:
@@ -47,14 +48,28 @@ jobs:
       image: ghcr.io/gitleaks/gitleaks:v8.30.1
       options: --entrypoint ""
 
+    env:
+      # The /__w workspace is owned by the host-side runner uid while the
+      # gitleaks container user differs, so git's ownership guard fires:
+      # run 53115286970 died on "git checkout -b" (exit 128) and, more
+      # importantly, the first-run scan silently reported "0 commits"
+      # because gitleaks execs system git log and swallowed that fatal.
+      # GIT_CONFIG_COUNT injects safe.directory into every git invocation
+      # without writing any HOME file.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: ${{ github.workspace }}
+
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Materialize scan branch
-        # gitleaks enumerates local branches (go-git Branches()); a detached
-        # HEAD gives it zero branches and the scan silently covers nothing.
+        # Mirrors GitLab runners, which always check out a real branch: gives
+        # both platforms the identical ref shape for the scan (a HEAD-only
+        # scan was proven to cover full history in a local container sim, so
+        # this is belt-and-braces, not the fix itself).
         run: git checkout -b ci-scan
 
       - name: Gitleaks
