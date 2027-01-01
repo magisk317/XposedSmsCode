@@ -1,0 +1,143 @@
+name: Publish Play
+
+# Mirrors GitLab android:ci:publish-play (.gitlab-ci.yml): deliver one
+# already-built beta bundle (CI AAB artifacts) to the Google Play track its
+# play-release.env resolved, through the pinned toolkit's
+# release/publish_play.sh -- review gate, status dotenv and all.
+#
+# DUAL-RUN WINDOW. While the GitLab pipeline is healthy, the GitLab job is
+# the delivery path: manual on beta pushes (allow_failure: true) and
+# automatic only for Renovate-authored pipelines. This workflow exists so
+# beta delivery survives a GitLab runner outage -- the repository content is
+# mirrored here, so a bundle can be built AND shipped from GitHub while the
+# fleet is down. Dispatching both paths for the same bundle means two
+# submissions; Play's review gate (MAGISK_PLAY_SKIP_RELEASE recorded by
+# resolve_play_release.sh in the consumed run) suppresses the pile-up, but
+# the decision to deliver from this host stays human:
+#   * this file never triggers on push, schedule or tag --
+#     workflow_dispatch only;
+#   * it consumes exactly the CI AAB run id the operator names.
+# After an emergency delivery from this host, reconcile before the next
+# GitLab-side pipeline touches Play so the version axes stay one line.
+#
+# The package name is parsed from .gitlab-ci.yml at run time (single source,
+# same convention as ci-aab.yml). Every version-shaped value comes from the
+# consumed run's resolved env; this job never re-derives a number.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_aab_run_id:
+        description: 'Run id of the CI AAB workflow run whose artifacts to publish'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  # actions/download-artifact's cross-run path reads the artifacts API with
+  # this workflow token; the explicit grant is deliberate, everything else
+  # stays none.
+  actions: read
+
+# GitLab serializes bundle production and delivery behind one resource
+# group; on GitHub the delivery side at least serializes its own runs, so
+# two dispatches cannot race the same track.
+concurrency:
+  group: publish-play
+  cancel-in-progress: false
+
+env:
+  # GitLab project numeric for the commit-status write-back below
+  # (glab api projects/magisk3171%2FXposedSmsCode --jq .id, 2027-01-01).
+  GITLAB_PROJECT_ID: "83955172"
+  # Mirrors the GitLab pipeline's MAGISK_CI_TOOLKIT_DIR; the composite action
+  # materializes the checkout at this path.
+  MAGISK_CI_TOOLKIT_DIR: ${{ github.workspace }}/.magisk-ci-toolkit
+
+jobs:
+  publish-play:
+    name: Publish Play
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/resolve-ci-toolkit
+      - name: Download CI AAB artifacts
+        # Cross-run pull from a CI AAB run in this repository (bundle,
+        # mapping, play-release.env). A wrong, foreign or expired run id
+        # fails here, loudly, before anything reaches Google Play.
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-aab
+          run-id: ${{ inputs.ci_aab_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish bundle to Google Play
+        shell: bash
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.ANDROID_PUBLISHER_CREDENTIALS }}
+        run: |
+          set -euo pipefail
+          read_var() {
+            local key="$1" value=""
+            value="$(sed -n "s/^  ${key}: *\"\(.*\)\".*/\1/p" .gitlab-ci.yml | head -n 1)"
+            if [ -z "$value" ]; then
+              value="$(sed -n "s/^  ${key}: *\(.[^ ]*\) *$/\1/p" .gitlab-ci.yml | head -n 1)"
+            fi
+            printf '%s' "$value"
+          }
+          package_name="$(read_var MAGISK_ANDROID_RELEASE_PACKAGE_NAME)"
+          [ -n "$package_name" ] || { echo "::error::cannot resolve MAGISK_ANDROID_RELEASE_PACKAGE_NAME from .gitlab-ci.yml"; exit 1; }
+          export MAGISK_ANDROID_RELEASE_PACKAGE_NAME="$package_name"
+          set -a
+          # shellcheck disable=SC1091
+          source play-release.env
+          set +a
+          # Same value semantics as the GitLab job's `export VAR="$(find ...)"`
+          # lines, declared separately so shellcheck's SC2155 does not mask a
+          # failing find behind a successful export.
+          MAGISK_PLAY_AAB_FILE="$(find app/build/outputs/bundle -type f -name '*.aab' | sort | head -n 1)"
+          export MAGISK_PLAY_AAB_FILE
+          MAGISK_PLAY_MAPPING_FILE="$(find app/build/outputs/mapping -type f -name mapping.txt | sort | head -n 1 || true)"
+          export MAGISK_PLAY_MAPPING_FILE
+          MAGISK_PLAY_SYMBOLS_FILE="$(find app/build/outputs/native-debug-symbols -type f -name native-debug-symbols.zip | sort | head -n 1 || true)"
+          export MAGISK_PLAY_SYMBOLS_FILE
+          export MAGISK_RELEASE_ENV_FILE=play-release-status.env
+          # publish_play.sh re-checks the review gate (MAGISK_PLAY_SKIP_RELEASE)
+          # and refuses blind submissions when the track status could not be
+          # resolved, identical to the GitLab job.
+          bash "$MAGISK_CI_TOOLKIT_DIR/release/publish_play.sh"
+      - name: Upload publish status
+        # Mirrors the GitLab dotenv artifact (play-release-status.env).
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-release-status
+          path: play-release-status.env
+          if-no-files-found: warn
+          retention-days: 1
+      - name: Report status to GitLab
+        if: always()
+        continue-on-error: true
+        env:
+          GITLAB_STATUS_TOKEN: ${{ secrets.GITLAB_STATUS_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_STATUS_TOKEN:-}" ]; then
+            echo "GITLAB_STATUS_TOKEN unset; skipping commit status write-back"
+            exit 0
+          fi
+          case "${{ job.status }}" in
+            success) state=success ;;
+            cancelled) state=canceled ;;
+            *) state=failed ;;
+          esac
+          curl -sf --request POST \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/statuses/${GITHUB_SHA}" \
+            --header "PRIVATE-TOKEN: ${GITLAB_STATUS_TOKEN}" \
+            --data-urlencode "state=${state}" \
+            --data-urlencode "name=GH/publish-play/android:ci:publish-play" \
+            --data-urlencode "ref=beta" \
+            --data-urlencode "target_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --data-urlencode "description=GitHub Actions android:ci:publish-play: ${state}" \
+            && echo "GitLab commit status written: ${state}" \
+            || echo "::warning::GitLab status write-back failed (visible-only by policy; not a gate)"
