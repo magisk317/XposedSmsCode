@@ -1,29 +1,29 @@
 include:
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/android.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/android-release.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/telegram.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/renovate.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/cancel-mr-pipelines.yml
   # Utility-job anchor (alpine, pinned): the GitHub mirror and the README-badge
   # job extend it instead of pinning their own image.
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/utility.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/github-sync.yml
   - project: magisk3171/shared/magisk-ci-toolkit
-    ref: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+    ref: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
     file: /.gitlab/ci/readme-badges.yml
 
 workflow:
@@ -49,7 +49,7 @@ stages:
 
 variables:
   MAGISK_CI_TOOLKIT_REPOSITORY: "https://gitlab.com/magisk3171/shared/magisk-ci-toolkit.git"
-  MAGISK_CI_TOOLKIT_REF: "ce32c7cff27c89f7a6368a6d389d6da73f44489c"
+  MAGISK_CI_TOOLKIT_REF: "87de0ca5d5c72c5a2e116d987b8b6937bca63cf0"
   MAGISK_CALVER_TODAY: "1"
   MAGISK_CANCEL_OLDER_MR_PIPELINES: "true"
   # All Android jobs (test/detekt/build/bundle/publish) read this tag, which
