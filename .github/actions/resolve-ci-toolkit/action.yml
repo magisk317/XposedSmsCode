@@ -8,7 +8,7 @@ inputs:
   ref:
     description: magisk-ci-toolkit commit SHA to fetch
     required: false
-    default: 'b5dd7b722dbbbd5f9995dbc8504df7ca1914fcd7'
+    default: '4e36dd6e6e9bd9048703d6819be2725d35fa53df'
 
 runs:
   using: composite
