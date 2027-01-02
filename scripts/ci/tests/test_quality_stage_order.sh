@@ -37,6 +37,15 @@ while index < len(lines):
     else:
         index += 1
 if not quality_jobs:
-    raise SystemExit("FAIL: no quality jobs found")
-print(f"OK: {len(quality_jobs)} quality jobs use the build -> release -> quality stage barrier")
+    # Exemption (2027-01-02 retirement, commit 2ecb5201a): the GitLab quality
+    # family (android:test, android:ci-script-tests, android:detekt,
+    # security:gitleaks) moved to the GitHub mirror workflows, so a
+    # quality-empty .gitlab-ci.yml is the intended shape now and a non-empty
+    # list would mean a GitLab quality job crept back. The stage-barrier
+    # guard above stays armed: any quality job a future commit reintroduces
+    # must still obey build -> release -> quality and must not bypass it
+    # with needs.
+    print("OK: no GitLab quality jobs remain (family mirrored to GitHub); the stage-barrier guard stays armed for any reintroduced job")
+else:
+    print(f"OK: {len(quality_jobs)} quality jobs use the build -> release -> quality stage barrier")
 PYTHON

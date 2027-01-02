@@ -25,12 +25,16 @@ class LogChannelContractTest {
 
     @Test
     fun `CI AAB intentionally uses release shape with diagnostic logging`() {
-        val yaml = projectFile(".gitlab-ci.yml").readText()
-        val job = yaml.substringAfter("android:ci:aab:").substringBefore("android:ci:publish-play:")
+        // The GitLab android:ci:aab job was retired to the GitHub mirror
+        // (commit 2ecb5201a), so this contract now lives on the workflow
+        // that owns beta-axis Play bundle production. Same three anchors:
+        // the CI log channel flag, the release-shaped bundle task, and the
+        // signed non-debuggable rationale comment.
+        val workflow = projectFile(".github/workflows/ci-aab.yml").readText()
 
-        assertTrue(job.contains("MAGISK_IS_CI_BUILD: \"true\""))
-        assertTrue(job.contains(":app:bundlePlayRelease"))
-        assertTrue(job.contains("signed, non-debuggable AAB"))
+        assertTrue(workflow.contains("CI_AAB_IS_CI_BUILD: \"true\""))
+        assertTrue(workflow.contains(":app:bundlePlayRelease"))
+        assertTrue(workflow.contains("signed, non-debuggable AAB"))
     }
 
     @Test

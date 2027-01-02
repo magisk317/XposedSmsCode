@@ -1,10 +1,10 @@
 name: CI AAB
 
-# Mirrors GitLab android:ci:aab (.gitlab-ci.yml): the beta-axis Play bundle
-# production line. It materializes the release keystore, resolves the shared
-# Play version axis through the pinned toolkit's resolve_play_release.sh
-# (track beta), and builds :app:bundlePlayRelease on the job's stable
-# compileSdk platform.
+# Production line for the beta-axis Play bundle (the GitLab android:ci:aab
+# twin was retired to this mirror in 2ecb5201a). It materializes the release
+# keystore, resolves the shared Play version axis through the pinned
+# toolkit's resolve_play_release.sh (track beta), and builds
+# :app:bundlePlayRelease on the stable compileSdk platform pinned below.
 #
 # Deliberately shadow-safe: the only external call is the Play track *read*
 # inside resolve_play_release.sh -- the same read every GitLab beta pipeline
@@ -12,16 +12,15 @@ name: CI AAB
 # Publish Play (publish-play.yml), which never triggers on its own. The run
 # result is a visible-only commit status on the GitLab project, never a gate.
 #
-# Job-variable single source: MAGISK_ANDROID_COMPILE_SDK,
-# MAGISK_ANDROID_COMPILE_SDK_PACKAGE, MAGISK_IS_CI_BUILD,
-# MAGISK_ANDROID_SDKMANAGER_CHANNEL, MAGISK_ANDROID_SDK_PACKAGES,
-# MAGISK_ANDROID_RELEASE_PACKAGE_NAME, MAGISK_PLAY_INITIAL_VERSION_CODE and
-# MAGISK_CALVER_TODAY are parsed from this repository's own .gitlab-ci.yml at
-# run time (the android:ci:aab job block first, top-level variables as
-# fallback -- the same precedence GitLab applies), so a beta-side pin bump
-# needs no edit here. A shape this mirror cannot run (e.g. a preview
-# compileSdk in the job block) fails loudly instead of quietly building the
-# wrong artifact.
+# Variable sources: the Play-bundle stable axis (CI_AAB_COMPILE_SDK,
+# CI_AAB_COMPILE_SDK_PACKAGE, CI_AAB_IS_CI_BUILD) are this workflow's own
+# constants, copied verbatim from the retired GitLab job's variables block;
+# the numeric gate in the bake step fails closed if they stop being a stable
+# platform. Everything else (MAGISK_ANDROID_SDKMANAGER_CHANNEL,
+# MAGISK_ANDROID_SDK_PACKAGES, MAGISK_ANDROID_RELEASE_PACKAGE_NAME,
+# MAGISK_PLAY_INITIAL_VERSION_CODE and MAGISK_CALVER_TODAY) is still parsed
+# from this repository's own .gitlab-ci.yml top-level variables at run time,
+# so a beta-side pin bump needs no edit here.
 
 on:
   push:
@@ -48,6 +47,19 @@ jobs:
     name: CI AAB
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    env:
+      # Play-bundle stable axis, copied verbatim from the retired GitLab
+      # android:ci:aab job's variables block (last values before 2ecb5201a
+      # retired it). Play tracks require a signed, non-debuggable AAB on a
+      # stable platform, while the top-level MAGISK_ANDROID_COMPILE_SDK
+      # "DEV" alias (android-38.0-beta2 package) only serves the github
+      # channel. Keep these in sync with the fleet stable toolchain (the
+      # kit release line) when the DEV axis graduates; the numeric gate in
+      # the bake step fails closed if this constant ever stops being a
+      # stable numeric platform.
+      CI_AAB_COMPILE_SDK: "37.2"
+      CI_AAB_COMPILE_SDK_PACKAGE: "platforms;android-37.2"
+      CI_AAB_IS_CI_BUILD: "true"
     steps:
       - name: Configure GitLab submodule credentials
         env:
@@ -96,7 +108,7 @@ jobs:
           if [ "$sdkmanager_status" -ne 0 ]; then
             exit "$sdkmanager_status"
           fi
-      - name: Bake Play-bundle SDK channel (android:ci:aab job variables)
+      - name: Bake Play-bundle SDK channel (workflow-pinned stable axis)
         shell: bash
         run: |
           set -euo pipefail
@@ -122,37 +134,31 @@ jobs:
             printf '%s' "$value"
           }
 
-          # The android:ci:aab job-level `variables:` block wins over the
-          # pipeline defaults -- exactly GitLab's own precedence. This is the
-          # Play-bundle axis: the job deliberately pins the stable platform
-          # while the top-level DEV alias only serves the github channel.
-          read_aab_var() {
-            local key="$1" value=""
-            value="$(sed -n '/^android:ci:aab:/,/^[^[:space:]#]/p' .gitlab-ci.yml \
-              | sed -n "s/^    ${key}: *\"\(.*\)\".*/\1/p" | head -n 1)"
-            printf '%s' "$value"
-          }
-
-          compile_sdk="$(read_aab_var MAGISK_ANDROID_COMPILE_SDK)"
-          compile_sdk="${compile_sdk:-$(read_var MAGISK_ANDROID_COMPILE_SDK)}"
+          # The Play-bundle stable axis is this workflow's own env constants
+          # (see the job-level env block): they replaced the retired GitLab
+          # android:ci:aab job-level `variables:` block, so this mirror no
+          # longer parses that job out of .gitlab-ci.yml. The fail-closed
+          # numeric gate below keeps its original shape: a non-numeric axis
+          # (e.g. the top-level DEV alias leaking in) must abort instead of
+          # quietly building the wrong artifact.
+          compile_sdk="$CI_AAB_COMPILE_SDK"
           compile_sdk="${compile_sdk#android-}"
-          [ -n "$compile_sdk" ] || { echo "::error::cannot resolve the android:ci:aab compileSdk from .gitlab-ci.yml"; exit 1; }
+          [ -n "$compile_sdk" ] || { echo "::error::CI_AAB_COMPILE_SDK is empty; resync this workflow with the stable toolchain instead of building the wrong artifact"; exit 1; }
           case "$compile_sdk" in
             *[!0-9.]*|.)
-              echo "::error::android:ci:aab compileSdk '$compile_sdk' is not a stable numeric platform; resync this workflow with the GitLab job instead of building the wrong artifact"
+              echo "::error::CI_AAB_COMPILE_SDK '$compile_sdk' is not a stable numeric platform; resync this workflow with the stable toolchain instead of building the wrong artifact"
               exit 1
               ;;
           esac
 
-          platform_package="$(read_aab_var MAGISK_ANDROID_COMPILE_SDK_PACKAGE)"
-          platform_package="${platform_package:-$(read_var MAGISK_ANDROID_COMPILE_SDK_PACKAGE)}"
+          platform_package="$CI_AAB_COMPILE_SDK_PACKAGE"
           : "${platform_package:=platforms;android-$compile_sdk}"
 
           channel="$(read_var MAGISK_ANDROID_SDKMANAGER_CHANNEL)"
           : "${channel:=0}"
           sdk_packages="$(read_var MAGISK_ANDROID_SDK_PACKAGES)"
           : "${sdk_packages:=platform-tools}"
-          is_ci_build="$(read_aab_var MAGISK_IS_CI_BUILD)"
+          is_ci_build="$CI_AAB_IS_CI_BUILD"
           : "${is_ci_build:=true}"
 
           install_pkgs=("$platform_package")
@@ -189,7 +195,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${RELEASE_KEYSTORE:-}" ]; then
-            echo "::error::RELEASE_KEYSTORE secret is not set; GitLab only creates the android:ci:aab job when its signing variables exist"
+            echo "::error::RELEASE_KEYSTORE secret is not set; configure it as a repository secret before running this workflow"
             exit 1
           fi
           printf '%s' "$RELEASE_KEYSTORE" | base64 --decode > release.jks
