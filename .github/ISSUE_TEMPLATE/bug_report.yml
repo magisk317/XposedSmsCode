@@ -1,0 +1,59 @@
+name: 问题反馈
+description: 报告一个 Bug（崩溃、识别不到验证码、没有复制、自动输入失败、黑名单不生效等）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量填全信息，方便复现。提交前请先搜索是否已有相同问题。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 发生了什么？预期是什么？
+      placeholder: 例如：收到验证码短信后没有弹出复制提示，预期短信到达后自动复制到剪贴板
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: 应用版本
+      description: 首页「关于更新」行显示的版本号（含日期后缀）
+      placeholder: 例如 27.1.2-20270102_051405
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: 系统与版本
+      description: 手机型号 + Android/HyperOS/MIUI 版本 + Xposed 框架（LSPosed/LSPatch/taichi）及模块激活状态
+      placeholder: 例如 Redmi K70 / HyperOS 2（Android 15）/ LSPosed 已激活模块
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: 安装渠道
+      options:
+        - Google Play
+        - GitHub Release
+        - 手动安装
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（强烈建议）
+      description: 首页「关于更新」页的日志导出内容、LSPosed 日志，或 `adb logcat` 相关片段。请勿包含手机号/完整短信内容等隐私信息，先做脱敏。
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: false
