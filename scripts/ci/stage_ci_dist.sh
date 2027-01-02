@@ -64,8 +64,13 @@ allocated_code="$(bash "${MAGISK_CI_TOOLKIT_DIR:-$root/.magisk-ci-toolkit}/ci/al
 branch="${CI_COMMIT_REF_NAME:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)}"
 commit="${CI_COMMIT_SHORT_SHA:-$(git rev-parse --short=8 HEAD 2>/dev/null || true)}"
 
-printf '{"schema":1,"variant":"github","versionName":"%s","versionCode":%s,"sha256":"%s","force":true,"minSupportedVersionCode":%s,"branch":"%s","commit":"%s"}\n' \
-  "$apk_version" "$allocated_code" "$apk_sha" "$allocated_code" "$branch" "$commit" \
+# Voluntary-update policy (2027-01-02): normal flows stage force=false with a
+# zero minimum so the client always offers a CI build as an opt-in red dot.
+# The fields stay in the schema -- a future forced rollout is its own explicit
+# decision and will set them through this same manifest -- but nothing on the
+# regular path may write true or a nonzero minimum here.
+printf '{"schema":1,"variant":"github","versionName":"%s","versionCode":%s,"sha256":"%s","force":false,"minSupportedVersionCode":0,"branch":"%s","commit":"%s"}\n' \
+  "$apk_version" "$allocated_code" "$apk_sha" "$branch" "$commit" \
   > "$stage_dir/app-ci-manifest.json"
 
 # The updater resolves both the artifact and the manifest through the version in

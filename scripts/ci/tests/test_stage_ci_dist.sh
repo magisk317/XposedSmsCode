@@ -6,6 +6,8 @@
 #   2. the manifest carries the *allocated* versionCode, read back from the workspace
 #      file the way after_script sees it (an export from `script:` does not cross);
 #   3. the provenance fields the in-app prompt localizes (branch / commit);
+#   3b. the voluntary-update pair: force stays false and minSupportedVersionCode
+#       stays 0 in every normally staged manifest (2027-01-02 policy);
 #   4. that an unparseable APK name, a missing APK, or a missing allocated code fail
 #      the job loudly instead of leaving a green job with nothing staged.
 set -euo pipefail
@@ -70,8 +72,11 @@ done
 grep -Fq '"versionCode":1623' "$manifest" || {
   echo "FAIL: the manifest does not carry the allocated code:" >&2; cat "$manifest" >&2; exit 1
 }
-grep -Fq '"minSupportedVersionCode":1623' "$manifest" || {
-  echo "FAIL: minSupportedVersionCode is not the allocated code:" >&2; cat "$manifest" >&2; exit 1
+grep -Fq '"force":false' "$manifest" || {
+  echo "FAIL: the staged manifest must not force an update (voluntary policy):" >&2; cat "$manifest" >&2; exit 1
+}
+grep -Fq '"minSupportedVersionCode":0' "$manifest" || {
+  echo "FAIL: minSupportedVersionCode must stay 0 (voluntary policy):" >&2; cat "$manifest" >&2; exit 1
 }
 grep -Fq "\"versionName\":\"$version\"" "$manifest" || {
   echo "FAIL: versionName was not parsed from the APK file name:" >&2; cat "$manifest" >&2; exit 1
