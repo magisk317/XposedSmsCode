@@ -7,9 +7,14 @@ name: npm CI Track
 # ship inside it. The root index.json is ui-kit's UpdateManifest (schema 1
 # nine fields) and its apkUrl points at this repository's GitHub
 # `ci-beta-latest` rolling release asset -- the overseas APK face beside the
-# ci-dist staging on GitLab. Consumers (CiIndexUpdateSource) read
-#   https://registry.npmmirror.com/@magisk317/<pkg>/latest/files/index.json
-# so the npmmirror sync step at the bottom is part of the contract, not trivia.
+# ci-dist staging on GitLab. Consumers (CiIndexUpdateSource) read it through an
+# ordered fallback chain -- jsDelivr cdn/fastly/gcore/testingcf edges plus unpkg,
+# each at .../npm/@magisk317/<pkg>@latest/index.json -- all five measured 200
+# with real index content from a domestic network on 2027-01-02. npmmirror's
+# files path is gated by the cnpm unpkg white list (library packages only) and
+# measures FORBIDDEN for these carriers, so the sync step at the bottom keeps
+# npmmirror its registry-mirror role (metadata and tarballs), not a
+# files-serving contract.
 #
 # Same-source guarantee: this leg downloads the `ci-beta-latest` APK first and
 # then walks the GitLab pipelines (same scan as ui-kit's
