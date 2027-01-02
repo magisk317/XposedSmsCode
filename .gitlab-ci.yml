@@ -87,14 +87,19 @@ variables:
   XPOSED_GITLAB_LINUX_AMD64_RUNNER_TAG: "magisk-amd64-linux"
   XPOSED_GITLAB_LINUX_ARM64_RUNNER_TAG: "magisk-arm64-linux"
   # B0-mid (2027-01-01): the lightweight mechanics jobs (telegram:ci,
-  # sync:github, sync:readme-badges) and the MR-only android:check gate run on
-  # the GitLab-hosted small Linux runner; measured budget ~190/400 free-tier
-  # compute minutes per month. renovate:gitlab deliberately stays on the
-  # self-hosted pool (it alone would eat ~320 min/month = 80% of the quota).
-  # Rollback = flip these two variables back (project CI/CD override or revert
-  # this commit); the next pipeline is back on the self-hosted tags.
+  # sync:github, sync:readme-badges) run on the GitLab-hosted small Linux
+  # runner; measured budget ~190/400 free-tier compute minutes per month.
+  # renovate:gitlab deliberately stays on the self-hosted pool.
+  # The MR-only android:check gate moved back to the self-hosted arm64 pool
+  # on 2027-01-02: the SaaS pool intermittently fails the first Android DEV
+  # compile (cold provisioning race between the renamed android-DEV platform
+  # directory and an AGP preview build-tools install), and an MR gate must
+  # not be a coin flip. If the arm64 runner is down the check queues; that
+  # is the accepted pre-B0 trade-off.
+  # Rollback = flip XPOSED_CHECK_RUNNER_TAG back to "saas-linux-small-amd64"
+  # (project CI/CD override or revert that commit).
   XPOSED_MECH_RUNNER_TAG: "saas-linux-small-amd64"
-  XPOSED_CHECK_RUNNER_TAG: "saas-linux-small-amd64"
+  XPOSED_CHECK_RUNNER_TAG: "magisk-arm64-linux"
 
 .xposed_android_rules:
   cache: []

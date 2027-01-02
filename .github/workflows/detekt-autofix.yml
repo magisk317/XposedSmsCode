@@ -48,7 +48,17 @@ jobs:
             echo "::error::sdkmanager not found; cannot accept Android SDK licenses"
             exit 1
           fi
-          yes | "$SDKMANAGER" --licenses >/dev/null
+          LOG="${RUNNER_TEMP:-/tmp}/sdk-licenses.log"
+          SDK_RC=0
+          printf 'y\n%.0s' $(seq 1 200) | "$SDKMANAGER" --licenses >"$LOG" 2>&1 || SDK_RC=$?
+          if grep -qi "licenses accepted" "$LOG"; then
+            echo "SDK licenses accepted"
+            [ "$SDK_RC" -eq 0 ] || echo "::warning::sdkmanager exited $SDK_RC after accepting licenses"
+          else
+            echo "::error::license acceptance summary not found (sdkmanager exit $SDK_RC); last log lines:"
+            tail -n 20 "$LOG" || true
+            exit 1
+          fi
 
       - name: Run Detekt with Auto Correct
         continue-on-error: true
