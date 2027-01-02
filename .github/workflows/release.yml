@@ -41,8 +41,9 @@
 #      whatever this chain published.
 #
 # Telegram is not part of this chain. The release card is reviewed by a human
-# before it goes out (notification.yml stays workflow_dispatch only), so nothing
-# here sends it automatically.
+# before it goes out: the notification.yml workflow was retired here on
+# 2027-01-02 (disabled since the 2026-10-25 manual-only policy, last run
+# 2026-06-28), so nothing on this host can send it automatically.
 name: Release
 
 # Manual-only by policy (2026-10-25): automatic triggers are removed so this file

@@ -90,7 +90,8 @@
 - 正式发布线已收敛到 libxposed API 102 热重载主路径。
 - `app/src/main/resources/META-INF/xposed/` 是当前 libxposed 元数据来源，包含
   `module.prop`、`java_init.list`、`scope.list`。
-- `legacy` 仅保留为独立分支和独立 `legacy-ci.yml` 工作流，不再作为当前主线 flavor 维护。
+- `legacy` 分支与其 `legacy-ci.yml` 工作流已于 2027-01 退役（远端分支已不存在，
+  workflow 文件同批删除），legacy 形态不再作为任何维护面存在。
 
 ## 当前边界闸门
 
