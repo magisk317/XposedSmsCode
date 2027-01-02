@@ -1,0 +1,360 @@
+name: CI Debug APK
+
+# Mirrors GitLab android:build (.gitlab-ci.yml): the split debug APKs of the
+# github flavor on the DEV preview platform. This leg replaces the old "CI"
+# workflow (ci.yml), which was workflow_dispatch-only, duplicated duties that
+# now live in dedicated legs (its "Post-build Tests" job is covered by
+# android-tests.yml, which mirrors the GitLab android:test leg), and whose
+# license steps (it had two) each carried a stray
+# `java-version: '27'` mapping key pasted into the bash body -- every dispatch
+# died with exit 127 before anything was built. The replacement is written
+# onto the ci-aab / android-tests lineage: SDK coordinates parsed from
+# .gitlab-ci.yml at run time, the PIPESTATUS license-acceptance shape, java 27
+# as a real setup-android-ci input, and a GitLab commit-status write-back.
+#
+# Deliberate differences from the GitLab job, all documented:
+#   * No version-allocator join. GitLab's .magisk_android_build template
+#     allocates one -PversionCode per pipeline from the shared counter; a
+#     GitHub run that never publishes would burn real codes for nothing, so
+#     this leg keeps the toml versionCode scale. The versionName calendar IS
+#     mirrored (MAGISK_CALVER_TODAY is parsed from .gitlab-ci.yml below), so
+#     the stamped version still reads the same Asia/Shanghai date. Device
+#     installs and the in-app CI update source keep reading the GitLab
+#     android:build artifacts (allocator axis + ci-dist staging); these
+#     artifacts verify the GitHub toolchain path.
+#   * No ci-dist staging and no release rules: no consumer reads GitHub
+#     artifacts (the publish legs take GitLab bundles).
+#   * -PskipGoogleServices=true mirrors the GitLab task list, so this leg
+#     needs no GOOGLE_SERVICES_JSON secret.
+#   * Upload steps are success()-gated with if-no-files-found: error: after a
+#     green build a missing split fails loudly instead of emitting the
+#     "No files were found" warnings the retired ci.yml logged per run.
+#   * The GH result is a visible commit status only
+#     (GH/ci-debug-apk/android:build), never a gate.
+
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # GitLab project numeric for the commit-status write-back below
+  # (glab api projects/magisk3171%2FXposedSmsCode --jq .id, 2027-01-02).
+  GITLAB_PROJECT_ID: "83955172"
+  # Mirrors the GitLab pipeline's MAGISK_CI_TOOLKIT_DIR; the composite action
+  # materializes the checkout at this path.
+  MAGISK_CI_TOOLKIT_DIR: ${{ github.workspace }}/.magisk-ci-toolkit
+
+jobs:
+  ci-debug-apk:
+    name: Split debug APKs (github flavor)
+    runs-on: ubuntu-26.04
+    # Same 60-minute ceiling as the other Android legs: on a hosted runner the
+    # cold dependency cache, not the task list, decides the wall time.
+    timeout-minutes: 60
+    if: github.actor != 'dependabot[bot]'
+    env:
+      # Mirrors the GitLab job variable: build-logic stamps the CI build shape
+      # (versionName timestamp suffix) on this flag.
+      MAGISK_IS_CI_BUILD: "true"
+    steps:
+      - name: Configure GitLab submodule credentials
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          if [[ -z "$GITLAB_TOKEN" ]]; then
+            echo "::error::GITLAB_TOKEN secret is not set; cannot clone gitlab.com submodules"
+            exit 1
+          fi
+          git config --global http.https://gitlab.com/.extraheader "AUTHORIZATION: basic $(printf 'oauth2:%s' "$GITLAB_TOKEN" | base64 -w0)"
+      - uses: actions/checkout@v7
+        with:
+          # Same checkout shape as the sibling Android legs: recursive
+          # submodules (the trees still carry the declared pins the build
+          # reads) and full history (the build-info stamp reads git state).
+          submodules: recursive
+          fetch-depth: 0
+      - uses: ./.github/actions/resolve-ci-toolkit
+      - name: Setup Android CI
+        uses: ./.magisk-ci-toolkit/.github/actions/setup-android-ci
+        with:
+          checkout: 'false'
+          # The toolkit defaults to 26; this project targets 27 (gradle
+          # libs.versions.toml java/javaBytecode). Same reasoning as the
+          # android-tests leg -- and the honest home of the input the old
+          # ci.yml left stranded in its license step's bash body.
+          java-version: '27'
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found; cannot accept Android SDK licenses"
+            exit 1
+          fi
+          # sdkmanager exits after the last prompt; yes then receives SIGPIPE.
+          # Capture sdkmanager's status explicitly so that expected writer exit
+          # does not fail CI while a real license failure still does.
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --licenses >/dev/null
+          sdkmanager_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          set -e
+          if [ "$sdkmanager_status" -ne 0 ]; then
+            exit "$sdkmanager_status"
+          fi
+      - name: Bake DEV compileSdk channel (mirror of the toolkit before_script)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found on the runner image"
+            exit 1
+          fi
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+
+          # Read a top-level `variables:` key from the mirrored .gitlab-ci.yml.
+          # Quoted form first, bare form as fallback; empty means the repo
+          # does not set the key and the toolkit default applies.
+          read_var() {
+            local key="$1" value=""
+            value="$(sed -n "s/^  ${key}: *\"\(.*\)\".*/\1/p" .gitlab-ci.yml | head -n 1)"
+            if [ -z "$value" ]; then
+              value="$(sed -n "s/^  ${key}: *\(.[^ ]*\) *$/\1/p" .gitlab-ci.yml | head -n 1)"
+            fi
+            printf '%s' "$value"
+          }
+
+          compile_sdk="$(read_var MAGISK_ANDROID_COMPILE_SDK)"
+          if [ -z "$compile_sdk" ] && [ -f gradle/libs.versions.toml ]; then
+            compile_sdk="$(sed -n 's/^compileSdk[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' gradle/libs.versions.toml | head -n 1)"
+          fi
+          compile_sdk="${compile_sdk#android-}"
+          [ -n "$compile_sdk" ] || { echo "::error::cannot resolve compileSdk from .gitlab-ci.yml or libs.versions.toml"; exit 1; }
+
+          channel="$(read_var MAGISK_ANDROID_SDKMANAGER_CHANNEL)"
+          : "${channel:=0}"
+          platform_package="$(read_var MAGISK_ANDROID_COMPILE_SDK_PACKAGE)"
+          sdk_packages="$(read_var MAGISK_ANDROID_SDK_PACKAGES)"
+          : "${sdk_packages:=platform-tools}"
+
+          # Preview request = bare codename or beta-shaped version (same
+          # predicate as the toolkit's magisk_android_is_preview_request).
+          is_preview=0
+          case "$compile_sdk" in
+            *beta*|*Beta*|*BETA*|*canary*|*Canary*|*CANARY*|*preview*|*Preview*|*PREVIEW*) is_preview=1 ;;
+            *[!0-9.]*) is_preview=1 ;;
+          esac
+          if [ "$is_preview" = 1 ] && [ -z "$platform_package" ]; then
+            platform_package="$(sed -n 's/.*MAGISK_ANDROID_PREVIEW_PACKAGE: *"\([^"]*\)".*/\1/p' "$MAGISK_CI_TOOLKIT_DIR/.gitlab/ci/android.yml" | head -n 1)"
+          fi
+          if [ "$is_preview" = 1 ] && [ -z "$platform_package" ]; then
+            echo "::error::preview compileSdk '$compile_sdk' but no platform package found"
+            exit 1
+          fi
+
+          install_pkgs=()
+          [ -n "$platform_package" ] && install_pkgs+=("$platform_package")
+          read -r -a extra_pkgs <<< "$sdk_packages"
+          install_pkgs+=("${extra_pkgs[@]}")
+          build_tools="$(printf '%s\n' "${extra_pkgs[@]}" | sed -n 's/^build-tools;\(.*\)$/\1/p' | head -n 1)"
+          : "${build_tools:?MAGISK_ANDROID_SDK_PACKAGES must include a build-tools package}"
+
+          echo "Installing SDK packages (channel $channel) into $SDK_ROOT: ${install_pkgs[*]}"
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel="$channel" "${install_pkgs[@]}" >/dev/null
+          sdkmanager_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          set -e
+          if [ "$sdkmanager_status" -ne 0 ]; then
+            echo "::error::sdkmanager failed installing ${install_pkgs[*]}"
+            exit "$sdkmanager_status"
+          fi
+
+          request="$compile_sdk"
+          wanted="$SDK_ROOT/platforms/android-$request"
+          if [ "$is_preview" = 1 ] && [ ! -d "$wanted" ]; then
+            source_dir="$SDK_ROOT/platforms/${platform_package#platforms;}"
+            [ -d "$source_dir" ] || { echo "::error::$source_dir missing after install"; exit 1; }
+            echo "Renaming $(basename "$source_dir") -> android-$request: single identity for compileSdk '$request'"
+            mv -- "$source_dir" "$wanted"
+            # Only the package id is rewritten; ApiLevel/CodeName stay exactly
+            # as Google shipped them -- that is the identity Gradle reads.
+            sed -i -e "s#platforms;android-[A-Za-z0-9._-]*#platforms;android-${request}#g" "$wanted/package.xml"
+          fi
+          [ -d "$wanted" ] || { echo "::error::platforms/android-$request absent for compileSdk '$request'"; exit 1; }
+
+          # Identity guard (toolkit converge pass): the directory answering a
+          # preview request must prove it is a preview -- a bare codename
+          # request on its exact CodeName, a beta-shaped request on carrying
+          # any CodeName at all (stable platforms carry none).
+          if [ "$is_preview" = 1 ]; then
+            codename="$(sed -n 's/^AndroidVersion.CodeName=\(.*\)$/\1/p' "$wanted/source.properties" | tr -d '\r' | tr -d '[:space:]')"
+            case "$request" in
+              *[!0-9.]*)
+                expected="$(printf '%s' "$request" | LC_ALL=C tr '[:lower:]' '[:upper:]')"
+                if [ "$(printf '%s' "$codename" | LC_ALL=C tr '[:lower:]' '[:upper:]')" != "$expected" ]; then
+                  echo "::error::android-$request reports AndroidVersion.CodeName='$codename', expected '$expected': the platform on disk is not the preview this job asked for"
+                  exit 1
+                fi
+                ;;
+              *)
+                if [ -z "$codename" ]; then
+                  echo "::error::android-$request carries no AndroidVersion.CodeName, so it is a stable platform and cannot answer the preview request '$request'"
+                  exit 1
+                fi
+                ;;
+            esac
+            api_level="$(sed -n 's/^AndroidVersion.ApiLevel=\(.*\)$/\1/p' "$wanted/source.properties" | tr -d '\r' | tr -d '[:space:]')"
+            echo "compileSdk '$request' resolved to platforms/android-$request (ApiLevel=${api_level:-<none>}, CodeName=${codename:-<none>})."
+          fi
+
+          {
+            echo "MAGISK_ANDROID_AAPT2_OVERRIDE=$SDK_ROOT/build-tools/$build_tools/aapt2"
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+          } >> "$GITHUB_ENV"
+      - name: Mirror GitLab version variables
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Same anti-drift helper as the android-tests leg: read the
+          # top-level variables block of this repository's .gitlab-ci.yml.
+          read_var() {
+            local key="$1" value=""
+            value="$(sed -n "s/^  ${key}: *\"\(.*\)\".*/\1/p" .gitlab-ci.yml | head -n 1)"
+            if [ -z "$value" ]; then
+              value="$(sed -n "s/^  ${key}: *\(.[^ ]*\) *$/\1/p" .gitlab-ci.yml | head -n 1)"
+            fi
+            printf '%s' "$value"
+          }
+          calver="$(read_var MAGISK_CALVER_TODAY)"
+          if [ -n "$calver" ]; then
+            echo "MAGISK_CALVER_TODAY=$calver" >> "$GITHUB_ENV"
+            echo "Mirrored MAGISK_CALVER_TODAY=$calver from .gitlab-ci.yml"
+          else
+            echo "MAGISK_CALVER_TODAY unset in .gitlab-ci.yml; gradle stays on the plain toml versionName"
+          fi
+      - name: Decode release keystore
+        # build-logic signs the debug variants with the release key too
+        # (its signing configureEach covers debug), so the keystore chain is
+        # mandatory here just as in the ci-aab leg. Secrets arrive through
+        # env, never inline interpolation: values are base64 and passwords,
+        # and a shell-quoting accident must not be possible.
+        env:
+          RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_KEYSTORE:-}" ]; then
+            echo "::error::RELEASE_KEYSTORE secret is not set; the debug APKs are signed with the release key"
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE" | base64 --decode > app/release.jks
+      - name: Build the split debug APKs
+        uses: ./.magisk-ci-toolkit/.github/actions/run-gradle-with-retry
+        with:
+          arguments: >
+            --warning-mode all
+            :app:assembleGithubDebug
+            -PbuildSplits
+            -PminifyDebug
+            -PcompileSdk=DEV
+        env:
+          KEYSTORE_FILE: app/release.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Write build summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## CI Debug APK summary"
+            echo ""
+            echo "| File | Bytes |"
+            echo "| --- | --- |"
+            found=0
+            while IFS= read -r f; do
+              printf '| %s | %s |\n' "$(basename "$f")" "$(stat -c %s "$f")"
+              found=1
+            done < <(find app/build/outputs/apk -path '*/debug/*.apk' | sort)
+            [ "$found" = 1 ] || echo "| (no APK produced) | 0 |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Debug APK (arm64-v8a)
+        uses: actions/upload-artifact@v7
+        with:
+          name: XposedSmsCode-debug-apks-arm64-v8a
+          path: app/build/outputs/apk/**/debug/arm64-v8a_*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Debug APK (armeabi-v7a)
+        uses: actions/upload-artifact@v7
+        with:
+          name: XposedSmsCode-debug-apks-armeabi-v7a
+          path: app/build/outputs/apk/**/debug/armeabi-v7a_*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Debug APK (x86_64)
+        uses: actions/upload-artifact@v7
+        with:
+          name: XposedSmsCode-debug-apks-x86_64
+          path: app/build/outputs/apk/**/debug/x86_64_*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Debug APK (x86)
+        uses: actions/upload-artifact@v7
+        with:
+          name: XposedSmsCode-debug-apks-x86
+          path: app/build/outputs/apk/**/debug/x86_[!6]*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Debug APK (universal)
+        uses: actions/upload-artifact@v7
+        with:
+          name: XposedSmsCode-debug-apks-universal
+          path: app/build/outputs/apk/**/debug/universal_*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Report status to GitLab
+        if: always()
+        continue-on-error: true
+        env:
+          GITLAB_STATUS_TOKEN: ${{ secrets.GITLAB_STATUS_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_STATUS_TOKEN:-}" ]; then
+            echo "GITLAB_STATUS_TOKEN unset; skipping commit status write-back"
+            exit 0
+          fi
+          case "${{ job.status }}" in
+            success) state=success ;;
+            cancelled) state=canceled ;;
+            *) state=failed ;;
+          esac
+          curl -sf --request POST \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/statuses/${GITHUB_SHA}" \
+            --header "PRIVATE-TOKEN: ${GITLAB_STATUS_TOKEN}" \
+            --data-urlencode "state=${state}" \
+            --data-urlencode "name=GH/ci-debug-apk/android:build" \
+            --data-urlencode "ref=beta" \
+            --data-urlencode "target_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --data-urlencode "description=GitHub Actions android:build: ${state}" \
+            && echo "GitLab commit status written: ${state}" \
+            || echo "::warning::GitLab status write-back failed (visible-only by policy; not a gate)"
