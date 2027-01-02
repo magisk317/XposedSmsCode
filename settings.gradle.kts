@@ -17,7 +17,7 @@ pluginManagement {
     // Read inside the block on purpose: pluginManagement is evaluated before the
     // rest of the settings script, so script-level vals are out of scope here.
     val buildLogicSource = providers.gradleProperty("buildLogicSource").orNull?.toBoolean() == true
-    val buildLogicVersion = providers.gradleProperty("buildLogicVersion").getOrElse("1.0.0")
+    val buildLogicVersion = providers.gradleProperty("buildLogicVersion").getOrElse("1.3.0")
     if (buildLogicSource) {
         includeBuild("build-logic")
     } else {
