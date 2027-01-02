@@ -61,7 +61,8 @@ magiskDistribution {
     // flavor("fdroid") { ... }
 }
 
-// Dependency-CVE pilot (see .gitlab-ci.yml security:sbom-scan): generate a
+// Dependency-CVE scan (see .github/workflows/sbom-scan.yml; the GitLab
+// security:sbom-scan job retired into it on 2027-01-02): generate a
 // CycloneDX aggregate SBOM over the *resolved runtime graphs only*. Test and
 // androidTest classpaths never ship, so they are skipped. failOnUnresolved makes
 // an unresolvable dependency a hard SBOM error instead of a silently missing

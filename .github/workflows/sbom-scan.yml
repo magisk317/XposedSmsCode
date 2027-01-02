@@ -1,0 +1,418 @@
+name: Security SBOM Scan
+
+# Mirrors GitLab security:sbom-scan (.gitlab-ci.yml), which retired to this
+# workflow on 2027-01-02 (owner decision, candidate B: GitHub carries the
+# scan, the GitLab leg is deleted). The Gradle invocation, the >50-component
+# feed gate, the grype version + amd64 digest pins, the explicit db update,
+# the single-pass dual report, the SBOM-COMPONENTS / SBOM-CVE-COUNT verdict
+# lines and the report-only failure semantics (findings never decide the
+# exit status; only a broken chain -- SBOM task, gate, grype -- goes red) are
+# carried over verbatim from that job.
+#
+# Deliberate differences from the retired GitLab leg, all documented:
+#   * No MR pre-merge leg. The GitLab job also ran on merge_request_event;
+#     the GitHub mirror receives beta pushes after the fact (sync:github),
+#     so the scan is post-merge only. Accepted with the move.
+#   * No paths filter on the beta push. The scan is a report-only CVE probe:
+#     new CVEs land against UNCHANGED dependencies every day the grype DB
+#     moves, so narrowing to dependency-touching commits would starve the
+#     time axis that gives the probe its value. A hosted run costs no
+#     self-hosted pool time, which is what a paths filter would protect.
+#   * arm64 grype digest pin dropped: ubuntu-26.04 hosted runners are
+#     amd64-only, so the SBOM_GRYPE_SHA256_LINUX_ARM64 value has no code
+#     path here. The amd64 digest gate is kept verbatim -- a version pin
+#     does not pin bytes.
+#   * The pilot-local proxy posture (MAGISK_GRADLE_PROXY_DISABLE plus the
+#     unset HTTP(S)_PROXY block) is dropped: it existed for the debian
+#     clash/gost leg; GitHub-hosted runners egress directly.
+#   * GitHub dividend: actions/cache over the grype DB directory, keyed by
+#     grype version + UTC date (restore-keys prefix = version). With a warm
+#     cache, "grype db update" degrades to a small metadata check instead of
+#     the ~246MB cold download the GitLab leg paid every run. GRYPE_DB_AUTO_
+#     UPDATE=false keeps the scan step from silently re-downloading, so the
+#     explicit db update step stays the single, legible failure point.
+#   * No release keystore: cyclonedxBom resolves dependency graphs and never
+#     signs anything, so unlike the android:build mirror this leg needs no
+#     signing secrets.
+
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # GitLab project numeric for the commit-status write-back below
+  # (glab api projects/magisk3171%2FXposedSmsCode --jq .id, 2027-01-02).
+  GITLAB_PROJECT_ID: "83955172"
+  # Mirrors the GitLab pipeline's MAGISK_CI_TOOLKIT_DIR; the composite action
+  # materializes the checkout at this path.
+  MAGISK_CI_TOOLKIT_DIR: ${{ github.workspace }}/.magisk-ci-toolkit
+
+jobs:
+  sbom-scan:
+    name: CycloneDX SBOM + grype scan
+    runs-on: ubuntu-26.04
+    # Gradle graph resolution plus, on a cold cache only, the DB download;
+    # the same ceiling the sibling android-test leg budgets.
+    timeout-minutes: 45
+    if: github.actor != 'dependabot[bot]'
+    env:
+      # Pilot pins carried over verbatim: the job tests the toolchain, so a
+      # scanner bump is a conscious change, not a moving target.
+      SBOM_GRYPE_VERSION: "v0.124.0"
+      SBOM_BOM_PATH: "build/reports/cyclonedx/bom.json"
+      # Release-asset integrity: digest is sha256 of the v0.124.0 amd64
+      # tarball as downloaded direct from GitHub Releases 2027-01-02
+      # (verbatim from the retired GitLab job).
+      SBOM_GRYPE_SHA256_LINUX_AMD64: "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe"
+      # Explicit DB home: the actions/cache path below and every grype call
+      # read the same directory, and auto-update off keeps the scan step
+      # from masking a cold cache as a slow scan.
+      GRYPE_DB_CACHE_DIR: "${{ github.workspace }}/.grype-db"
+      GRYPE_DB_AUTO_UPDATE: "false"
+      # The v6 DB archive is ~246MB; grype's 5-minute default download
+      # timeout kills cold fetches on slow legs. Kept generous (verbatim).
+      GRYPE_DB_UPDATE_DOWNLOAD_TIMEOUT: "30m"
+    steps:
+      - name: Configure GitLab submodule credentials
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          if [[ -z "$GITLAB_TOKEN" ]]; then
+            echo "::error::GITLAB_TOKEN secret is not set; cannot clone gitlab.com submodules"
+            exit 1
+          fi
+          git config --global http.https://gitlab.com/.extraheader "AUTHORIZATION: basic $(printf 'oauth2:%s' "$GITLAB_TOKEN" | base64 -w0)"
+      - uses: actions/checkout@v7
+        with:
+          # Same checkout shape as the sibling Android legs: recursive
+          # submodules (the trees still carry the declared pins the build
+          # reads) and full history (the build-info stamp reads git state).
+          submodules: recursive
+          fetch-depth: 0
+      - uses: ./.github/actions/resolve-ci-toolkit
+      - name: Setup Android CI
+        uses: ./.magisk-ci-toolkit/.github/actions/setup-android-ci
+        with:
+          checkout: 'false'
+          # The toolkit defaults to 26; this project targets 27 (gradle
+          # libs.versions.toml java/javaBytecode). Same reasoning as the
+          # android-tests and ci-debug-apk legs.
+          java-version: '27'
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found; cannot accept Android SDK licenses"
+            exit 1
+          fi
+          # sdkmanager exits after the last prompt; yes then receives SIGPIPE.
+          # Capture sdkmanager's status explicitly so that expected writer exit
+          # does not fail CI while a real license failure still does.
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --licenses >/dev/null
+          sdkmanager_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          set -e
+          if [ "$sdkmanager_status" -ne 0 ]; then
+            exit "$sdkmanager_status"
+          fi
+      - name: Bake DEV compileSdk channel (mirror of the toolkit before_script)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found on the runner image"
+            exit 1
+          fi
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+
+          # Read a top-level `variables:` key from the mirrored .gitlab-ci.yml.
+          # Quoted form first, bare form as fallback; empty means the repo
+          # does not set the key and the toolkit default applies.
+          read_var() {
+            local key="$1" value=""
+            value="$(sed -n "s/^  ${key}: *\"\(.*\)\".*/\1/p" .gitlab-ci.yml | head -n 1)"
+            if [ -z "$value" ]; then
+              value="$(sed -n "s/^  ${key}: *\(.[^ ]*\) *$/\1/p" .gitlab-ci.yml | head -n 1)"
+            fi
+            printf '%s' "$value"
+          }
+
+          compile_sdk="$(read_var MAGISK_ANDROID_COMPILE_SDK)"
+          if [ -z "$compile_sdk" ] && [ -f gradle/libs.versions.toml ]; then
+            compile_sdk="$(sed -n 's/^compileSdk[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' gradle/libs.versions.toml | head -n 1)"
+          fi
+          compile_sdk="${compile_sdk#android-}"
+          [ -n "$compile_sdk" ] || { echo "::error::cannot resolve compileSdk from .gitlab-ci.yml or libs.versions.toml"; exit 1; }
+
+          channel="$(read_var MAGISK_ANDROID_SDKMANAGER_CHANNEL)"
+          : "${channel:=0}"
+          platform_package="$(read_var MAGISK_ANDROID_COMPILE_SDK_PACKAGE)"
+          sdk_packages="$(read_var MAGISK_ANDROID_SDK_PACKAGES)"
+          : "${sdk_packages:=platform-tools}"
+
+          # Preview request = bare codename or beta-shaped version (same
+          # predicate as the toolkit's magisk_android_is_preview_request).
+          is_preview=0
+          case "$compile_sdk" in
+            *beta*|*Beta*|*BETA*|*canary*|*Canary*|*CANARY*|*preview*|*Preview*|*PREVIEW*) is_preview=1 ;;
+            *[!0-9.]*) is_preview=1 ;;
+          esac
+          if [ "$is_preview" = 1 ] && [ -z "$platform_package" ]; then
+            platform_package="$(sed -n 's/.*MAGISK_ANDROID_PREVIEW_PACKAGE: *"\([^"]*\)".*/\1/p' "$MAGISK_CI_TOOLKIT_DIR/.gitlab/ci/android.yml" | head -n 1)"
+          fi
+          if [ "$is_preview" = 1 ] && [ -z "$platform_package" ]; then
+            echo "::error::preview compileSdk '$compile_sdk' but no platform package found"
+            exit 1
+          fi
+
+          install_pkgs=()
+          [ -n "$platform_package" ] && install_pkgs+=("$platform_package")
+          read -r -a extra_pkgs <<< "$sdk_packages"
+          install_pkgs+=("${extra_pkgs[@]}")
+          build_tools="$(printf '%s\n' "${extra_pkgs[@]}" | sed -n 's/^build-tools;\(.*\)$/\1/p' | head -n 1)"
+          : "${build_tools:?MAGISK_ANDROID_SDK_PACKAGES must include a build-tools package}"
+
+          echo "Installing SDK packages (channel $channel) into $SDK_ROOT: ${install_pkgs[*]}"
+          set +e
+          set +o pipefail
+          yes 2>/dev/null | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel="$channel" "${install_pkgs[@]}" >/dev/null
+          sdkmanager_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          set -e
+          if [ "$sdkmanager_status" -ne 0 ]; then
+            echo "::error::sdkmanager failed installing ${install_pkgs[*]}"
+            exit "$sdkmanager_status"
+          fi
+
+          request="$compile_sdk"
+          wanted="$SDK_ROOT/platforms/android-$request"
+          if [ "$is_preview" = 1 ] && [ ! -d "$wanted" ]; then
+            source_dir="$SDK_ROOT/platforms/${platform_package#platforms;}"
+            [ -d "$source_dir" ] || { echo "::error::$source_dir missing after install"; exit 1; }
+            echo "Renaming $(basename "$source_dir") -> android-$request: single identity for compileSdk '$request'"
+            mv -- "$source_dir" "$wanted"
+            # Only the package id is rewritten; ApiLevel/CodeName stay exactly
+            # as Google shipped them -- that is the identity Gradle reads.
+            sed -i -e "s#platforms;android-[A-Za-z0-9._-]*#platforms;android-${request}#g" "$wanted/package.xml"
+          fi
+          [ -d "$wanted" ] || { echo "::error::platforms/android-$request absent for compileSdk '$request'"; exit 1; }
+
+          # Identity guard (toolkit converge pass): the directory answering a
+          # preview request must prove it is a preview -- a bare codename
+          # request on its exact CodeName, a beta-shaped request on carrying
+          # any CodeName at all (stable platforms carry none).
+          if [ "$is_preview" = 1 ]; then
+            codename="$(sed -n 's/^AndroidVersion.CodeName=\(.*\)$/\1/p' "$wanted/source.properties" | tr -d '\r' | tr -d '[:space:]')"
+            case "$request" in
+              *[!0-9.]*)
+                expected="$(printf '%s' "$request" | LC_ALL=C tr '[:lower:]' '[:upper:]')"
+                if [ "$(printf '%s' "$codename" | LC_ALL=C tr '[:lower:]' '[:upper:]')" != "$expected" ]; then
+                  echo "::error::android-$request reports AndroidVersion.CodeName='$codename', expected '$expected': the platform on disk is not the preview this job asked for"
+                  exit 1
+                fi
+                ;;
+              *)
+                if [ -z "$codename" ]; then
+                  echo "::error::android-$request carries no AndroidVersion.CodeName, so it is a stable platform and cannot answer the preview request '$request'"
+                  exit 1
+                fi
+                ;;
+            esac
+            api_level="$(sed -n 's/^AndroidVersion.ApiLevel=\(.*\)$/\1/p' "$wanted/source.properties" | tr -d '\r' | tr -d '[:space:]')"
+            echo "compileSdk '$request' resolved to platforms/android-$request (ApiLevel=${api_level:-<none>}, CodeName=${codename:-<none>})."
+          fi
+
+          {
+            echo "MAGISK_ANDROID_AAPT2_OVERRIDE=$SDK_ROOT/build-tools/$build_tools/aapt2"
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+          } >> "$GITHUB_ENV"
+      - name: Mirror GitLab version variables
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Same anti-drift helper as the android-tests leg: read the
+          # top-level variables block of this repository's .gitlab-ci.yml.
+          read_var() {
+            local key="$1" value=""
+            value="$(sed -n "s/^  ${key}: *\"\(.*\)\".*/\1/p" .gitlab-ci.yml | head -n 1)"
+            if [ -z "$value" ]; then
+              value="$(sed -n "s/^  ${key}: *\(.[^ ]*\) *$/\1/p" .gitlab-ci.yml | head -n 1)"
+            fi
+            printf '%s' "$value"
+          }
+          calver="$(read_var MAGISK_CALVER_TODAY)"
+          if [ -n "$calver" ]; then
+            echo "MAGISK_CALVER_TODAY=$calver" >> "$GITHUB_ENV"
+            echo "Mirrored MAGISK_CALVER_TODAY=$calver from .gitlab-ci.yml"
+          else
+            echo "MAGISK_CALVER_TODAY unset in .gitlab-ci.yml; gradle stays on the plain toml versionName"
+          fi
+      - name: Generate the CycloneDX aggregate SBOM
+        uses: ./.magisk-ci-toolkit/.github/actions/run-gradle-with-retry
+        with:
+          arguments: >
+            --warning-mode all
+            cyclonedxBom
+      - name: SBOM feed gate
+        run: |
+          set -euo pipefail
+          # Feed gate: JSON parses and carries a real dependency graph
+          # (verbatim from the retired GitLab job, verdict line included).
+          # Runs before the scanner so a broken feed never pays for a DB.
+          python3 - "$SBOM_BOM_PATH" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              bom = json.load(handle)
+          components = bom.get("components", [])
+          print(f"SBOM-COMPONENTS count={len(components)}")
+          if len(components) <= 50:
+              raise SystemExit(
+                  f"SBOM feed gate: expected >50 components, got {len(components)}"
+              )
+          PY
+      - name: Resolve cache date (UTC)
+        id: db-date
+        shell: bash
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore grype vulnerability DB cache
+        id: grype-db-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.grype-db
+          # grype version + UTC date: a DB is only worth reusing within the
+          # day it was learned and only for the scanner that understands it.
+          key: grype-${{ env.SBOM_GRYPE_VERSION }}-db-${{ steps.db-date.outputs.date }}
+          restore-keys: |
+            grype-${{ env.SBOM_GRYPE_VERSION }}-db-
+      - name: Install pinned grype (amd64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # ubuntu-26.04 hosted runners are amd64-only; the arm64 digest pin
+          # of the retired GitLab job has no code path here and was dropped.
+          case "$(uname -m)" in
+            x86_64) grype_arch=amd64; grype_sha="$SBOM_GRYPE_SHA256_LINUX_AMD64" ;;
+            *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          mkdir -p "${GITHUB_WORKSPACE}/.tools"
+          curl -fsSL --retry 3 \
+            "https://github.com/anchore/grype/releases/download/${SBOM_GRYPE_VERSION}/grype_${SBOM_GRYPE_VERSION#v}_linux_${grype_arch}.tar.gz" \
+            -o "${GITHUB_WORKSPACE}/.tools/grype.tgz"
+          # Integrity gate before anything is extracted or executed.
+          echo "${grype_sha}  ${GITHUB_WORKSPACE}/.tools/grype.tgz" | sha256sum -c -
+          # Release tarballs carry bare member names (verified 2027-01-02 on
+          # the v0.124.0 amd64 asset: CHANGELOG.md LICENSE README.md grype);
+          # a ./ prefix makes tar report "Not found in archive" and die.
+          tar -xzf "${GITHUB_WORKSPACE}/.tools/grype.tgz" -C "${GITHUB_WORKSPACE}/.tools" grype
+          "${GITHUB_WORKSPACE}/.tools/grype" version
+      - name: Refresh vulnerability DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fetch the vulnerability DB explicitly: a separate, legible
+          # failure if the anchor host or the network posture is the problem,
+          # and the scan below then runs fully local. With a warm cache this
+          # is a metadata check; with a cold one it pays the ~246MB download.
+          # GRYPE_DB_AUTO_UPDATE=false (job env) guarantees no hidden
+          # download happens anywhere else.
+          "${GITHUB_WORKSPACE}/.tools/grype" db update
+      - name: Scan the SBOM (single pass, both reports)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Findings never decide the exit status; only a grype error does.
+          # A second pass per format would double the work and could split
+          # verdicts if the DB moved between runs (verbatim from GitLab).
+          "${GITHUB_WORKSPACE}/.tools/grype" "sbom:$SBOM_BOM_PATH" \
+            --output "json=sbom-grype-report.json" \
+            --output "table=sbom-grype-report-table.txt"
+      - name: Emit CVE verdict line
+        run: |
+          set -euo pipefail
+          # Report-only verdict: findings are carried by the line below and
+          # the artifacts; the chain steps above already decided toolchain
+          # health (verbatim from the retired GitLab job).
+          python3 - sbom-grype-report.json <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              report = json.load(handle)
+          counts = {}
+          for match in report.get("matches", []):
+              severity = (match.get("vulnerability") or {}).get("severity") or "Unknown"
+              key = severity.lower()
+              counts[key] = counts.get(key, 0) + 1
+          print(
+              "SBOM-CVE-COUNT "
+              f"critical={counts.get('critical', 0)} "
+              f"high={counts.get('high', 0)} "
+              f"medium={counts.get('medium', 0)} "
+              f"low={counts.get('low', 0)} "
+              f"negligible={counts.get('negligible', 0)} "
+              f"unknown={counts.get('unknown', 0)}"
+          )
+          PY
+      - name: Upload SBOM and grype reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: XposedSmsCode-sbom-${{ github.run_number }}
+          # Parity with the GitLab artifacts block (when: always, 14 days):
+          # a chain break still ships whatever the run did produce; warn
+          # rather than fail because the step's own verdict was already
+          # decided upstream.
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            build/reports/cyclonedx/bom.json
+            sbom-grype-report.json
+            sbom-grype-report-table.txt
+      - name: Report status to GitLab
+        if: always()
+        continue-on-error: true
+        env:
+          GITLAB_STATUS_TOKEN: ${{ secrets.GITLAB_STATUS_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_STATUS_TOKEN:-}" ]; then
+            echo "GITLAB_STATUS_TOKEN unset; skipping commit status write-back"
+            exit 0
+          fi
+          case "${{ job.status }}" in
+            success) state=success ;;
+            cancelled) state=canceled ;;
+            *) state=failed ;;
+          esac
+          curl -sf --request POST \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/statuses/${GITHUB_SHA}" \
+            --header "PRIVATE-TOKEN: ${GITLAB_STATUS_TOKEN}" \
+            --data-urlencode "state=${state}" \
+            --data-urlencode "name=GH/sbom-scan/security:sbom-scan" \
+            --data-urlencode "ref=beta" \
+            --data-urlencode "target_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --data-urlencode "description=GitHub Actions security:sbom-scan: ${state}" \
+            && echo "GitLab commit status written: ${state}" \
+            || echo "::warning::GitLab status write-back failed (visible-only by policy; not a gate)"
