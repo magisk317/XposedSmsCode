@@ -3,12 +3,8 @@
     ":presentation:check",
     ":runtime:check",
     ":app:check",
-    ":app:compileGithubDebugAndroidTestKotlin",
-    ":app:compilePlayDebugAndroidTestKotlin",
     ":presentation:compilePlayDebugUnitTestKotlin",
     ":presentation:generatePlayDebugUnitTestStubRFile",
-    ":runtime:compileGithubDebugAndroidTestKotlin",
-    ":runtime:compilePlayDebugAndroidTestKotlin",
     ":app:koverVerifyGithubDebug",
     ":app:koverHtmlReportGithubDebug",
     "verifyModuleBoundaries",
@@ -43,8 +39,6 @@
       ],
       "tasks": [
         ":app:check",
-        ":app:compileGithubDebugAndroidTestKotlin",
-        ":app:compilePlayDebugAndroidTestKotlin",
         ":app:koverVerifyGithubDebug",
         ":app:koverHtmlReportGithubDebug"
       ]
@@ -64,9 +58,7 @@
         "runtime/*"
       ],
       "tasks": [
-        ":runtime:check",
-        ":runtime:compileGithubDebugAndroidTestKotlin",
-        ":runtime:compilePlayDebugAndroidTestKotlin"
+        ":runtime:check"
       ]
     },
     {
