@@ -163,6 +163,138 @@ android:check:
       bash "$MAGISK_CI_TOOLKIT_DIR/gradle/run_gradle_with_retry.sh" \
         ${MAGISK_GRADLE_ARGS:---warning-mode all} "${selected_tasks[@]}" -PenableKover=true
 
+# Dependency-CVE pilot (report-only): Gradle-side CycloneDX SBOM plus a grype
+# scan, as the first probe of "Gradle emits the SBOM at build time, a scanner
+# eats it" on the fleet toolchain (Gradle 9.10.0-milestone-3 / AGP 9.x / Java 27).
+# Report-only is implemented as: CVE findings never decide the exit status - the
+# SBOM-CVE-COUNT verdict line and the artifacts carry the result - while a broken
+# chain (SBOM task, bom sanity, grype run) does fail the job. That is why there
+# is no allow_failure: a silent-green security job is the telegram:ci failure
+# shape this fleet already paid for.
+# Deliberately NOT part of the retired GitLab quality family (android:*/gitleaks
+# moved to the GitHub mirror); this is a new, separate security-probe layer, and
+# it declares no needs:, so the build -> release -> quality stage barrier the
+# scripts/ci/tests guard enforces stays honest.
+security:sbom-scan:
+  extends: .magisk_android_base
+  cache: []
+  stage: quality
+  tags:
+    - $XPOSED_BUILD_RUNNER_TAG
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "beta" && $CI_PIPELINE_SOURCE == "push"'
+    - when: never
+  variables:
+    # Pilot pins: the job tests the toolchain, so a scanner bump is a
+    # conscious change, not a moving target under the findings.
+    SBOM_GRYPE_VERSION: "v0.124.0"
+    SBOM_BOM_PATH: "build/reports/cyclonedx/bom.json"
+    # Pilot-local network posture (measured 2027-01-02): the debian clash/gost
+    # leg serves Maven Central 503s and anchors' DB host at ~31KB/s, while
+    # direct egress from both runners runs ~307KB/s with HTTP 200. This job
+    # therefore opts out of the shared proxy path (the wrapper's documented
+    # knob) and unsets the proxy environment for its own curl/grype calls. The
+    # oracle arm64 runner has no proxy variables anyway. Drop this knob when
+    # the job graduates from pilot.
+    MAGISK_GRADLE_PROXY_DISABLE: "1"
+    # The v6 DB archive is ~246MB; grype's 5-minute default download timeout
+    # kills every cold fetch even on the healthy direct leg (~13min at
+    # measured speed). Allow plenty.
+    GRYPE_DB_UPDATE_DOWNLOAD_TIMEOUT: "30m"
+    # Release-asset integrity: a version pin does not pin bytes, and the binary
+    # executes with the runner's credentials. Digests below are sha256 of the
+    # v0.124.0 tarballs as downloaded direct from GitHub Releases 2027-01-02.
+    SBOM_GRYPE_SHA256_LINUX_AMD64: "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe"
+    SBOM_GRYPE_SHA256_LINUX_ARM64: "aa47fcf12b17facbb55c7d620ce2eb819e2bc4a2fd3f1b5a67c416532cb5f145"
+  script:
+    - |
+      set -euo pipefail
+      # Direct egress for this job's curl/grype calls (see variables above);
+      # Gradle's daemon proxy handling is the wrapper's job and is disabled via
+      # MAGISK_GRADLE_PROXY_DISABLE.
+      unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy \
+        NO_PROXY no_proxy || true
+      # 1) SBOM generation - same invocation shape as android:check. A failure
+      # here is a chain break (the pilot's negative signal) and stays red.
+      bash "$MAGISK_CI_TOOLKIT_DIR/gradle/run_gradle_with_retry.sh" \
+        ${MAGISK_GRADLE_ARGS:---warning-mode all} cyclonedxBom
+      # 2) Feed gate: JSON parses and carries a real dependency graph.
+      python3 - "$SBOM_BOM_PATH" <<'PY'
+      import json
+      import sys
+
+      with open(sys.argv[1], encoding="utf-8") as handle:
+          bom = json.load(handle)
+      components = bom.get("components", [])
+      print(f"SBOM-COMPONENTS count={len(components)}")
+      if len(components) <= 50:
+          raise SystemExit(
+              f"SBOM feed gate: expected >50 components, got {len(components)}"
+          )
+      PY
+      # 3) grype, pinned release, over the direct egress path (see above).
+      case "$(uname -m)" in
+        x86_64) grype_arch=amd64; grype_sha="$SBOM_GRYPE_SHA256_LINUX_AMD64" ;;
+        aarch64) grype_arch=arm64; grype_sha="$SBOM_GRYPE_SHA256_LINUX_ARM64" ;;
+        *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+      esac
+      mkdir -p "$CI_PROJECT_DIR/.tools"
+      curl -fsSL --retry 3 \
+        "https://github.com/anchore/grype/releases/download/${SBOM_GRYPE_VERSION}/grype_${SBOM_GRYPE_VERSION#v}_linux_${grype_arch}.tar.gz" \
+        -o "$CI_PROJECT_DIR/.tools/grype.tgz"
+      # Integrity gate before anything is extracted or executed.
+      echo "${grype_sha}  $CI_PROJECT_DIR/.tools/grype.tgz" | sha256sum -c -
+      # Release tarballs carry bare member names (verified 2027-01-02 on
+      # both the amd64 and arm64 v0.124.0 assets: CHANGELOG.md LICENSE
+      # README.md grype); a ./ prefix makes tar report "Not found in
+      # archive" and die.
+      tar -xzf "$CI_PROJECT_DIR/.tools/grype.tgz" -C "$CI_PROJECT_DIR/.tools" grype
+      "$CI_PROJECT_DIR/.tools/grype" version
+      # Fetch the vulnerability DB explicitly: a separate, legible failure if
+      # the anchor host or the network posture is the problem, and the scans
+      # below then run fully local.
+      "$CI_PROJECT_DIR/.tools/grype" db update
+      # 4) Scan once, emit both report formats in the same pass: two runs
+      # over one SBOM are pure duplicated work and could disagree if the DB
+      # moved between them. Findings never decide the exit status; only a
+      # grype error does.
+      "$CI_PROJECT_DIR/.tools/grype" "sbom:$SBOM_BOM_PATH" \
+        --output "json=sbom-grype-report.json" \
+        --output "table=sbom-grype-report-table.txt"
+      python3 - sbom-grype-report.json <<'PY'
+      import json
+      import sys
+
+      with open(sys.argv[1], encoding="utf-8") as handle:
+          report = json.load(handle)
+      counts = {}
+      for match in report.get("matches", []):
+          severity = (match.get("vulnerability") or {}).get("severity") or "Unknown"
+          key = severity.lower()
+          counts[key] = counts.get(key, 0) + 1
+      print(
+          "SBOM-CVE-COUNT "
+          f"critical={counts.get('critical', 0)} "
+          f"high={counts.get('high', 0)} "
+          f"medium={counts.get('medium', 0)} "
+          f"low={counts.get('low', 0)} "
+          f"negligible={counts.get('negligible', 0)} "
+          f"unknown={counts.get('unknown', 0)}"
+      )
+      PY
+      # Report-only verdict: findings are carried by the line above and the
+      # artifacts; the chain steps above already decided toolchain health.
+      exit 0
+  artifacts:
+    when: always
+    expire_in: 14 days
+    name: "XposedSmsCode-sbom-$CI_COMMIT_REF_SLUG"
+    paths:
+      - build/reports/cyclonedx/bom.json
+      - sbom-grype-report.json
+      - sbom-grype-report-table.txt
+
 cancel:older:mr:pipelines:
   extends: .magisk_cancel_older_mr_pipelines
 

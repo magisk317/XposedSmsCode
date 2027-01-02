@@ -1,5 +1,7 @@
 import dev.detekt.gradle.extensions.DetektExtension
+import org.cyclonedx.gradle.CyclonedxDirectTask
 import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.file.RegularFile
 import org.gradle.api.tasks.Exec
 
 buildscript {
@@ -12,6 +14,7 @@ buildscript {
 
 plugins {
     id("nl.littlerobots.version-catalog-update") version "1.1.3"
+    alias(libs.plugins.cyclonedx.sbom)
     id("magisk.android.application") apply false
     id("magisk.android.library") apply false
     alias(libs.plugins.kotlin.android) apply false
@@ -56,6 +59,25 @@ magiskDistribution {
     }
     // F-Droid paused: re-enable the flavor above and add it here to restore it.
     // flavor("fdroid") { ... }
+}
+
+// Dependency-CVE pilot (see .gitlab-ci.yml security:sbom-scan): generate a
+// CycloneDX aggregate SBOM over the *resolved runtime graphs only*. Test and
+// androidTest classpaths never ship, so they are skipped. failOnUnresolved makes
+// an unresolvable dependency a hard SBOM error instead of a silently missing
+// component: the aggregate must not lie to the vulnerability scanner. JSON only,
+// XML off. allprojects is the plugin's own sanctioned 3.x shortcut: applying at
+// the root registers cyclonedxDirectBom in every project and cyclonedxBom
+// aggregates them (see the plugin README, "multi-project build").
+allprojects {
+    tasks.withType<org.cyclonedx.gradle.BaseCyclonedxTask>().configureEach {
+        xmlOutput.convention(null as RegularFile?)
+    }
+    tasks.withType<CyclonedxDirectTask>().configureEach {
+        includeConfigs = listOf(".*[Rr]untimeClasspath")
+        skipConfigs = listOf("(?i).*test.*")
+        failOnUnresolvedDependencies = true
+    }
 }
 
 val catalog = libs

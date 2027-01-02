@@ -6,6 +6,7 @@ java = "27"
 javaBytecode = "27"
 buildTools = "38.0.0-rc2"
 cmake = "4.1.2"
+cyclonedx-sbom-plugin = "3.6.1"
 ndk = "30.0.16248370"
 kotlin = "2.5.20-Beta1"
 ksp = "2.3.16"
@@ -197,6 +198,7 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 android-dynamic-feature = { id = "com.android.dynamic-feature", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 android-test = { id = "com.android.test", version.ref = "agp" }
+cyclonedx-sbom = { id = "org.cyclonedx.bom", version.ref = "cyclonedx-sbom-plugin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
