@@ -1,5 +1,32 @@
 name: Dual Track
 
+# Machine gate for this repository's M3/Miuix dual-track contract: the toolkit's
+# dual_track_check.py scans every Kotlin leaf that imports a Material3 component
+# and enforces the Material/Expressive/Miuix file-split discipline declared in
+# scripts/config/dual-track.json.
+#
+# Reborn 2027-01-02 onto the B-round lineage, ported from the xinyi-relay
+# !329 shape. The contract has no other enforcement point anywhere: neither
+# .gitlab-ci.yml nor the toolkit templates run the script. The previous file
+# (2026-10) was disabled by the 2026-10-25 manual-only policy and had drifted
+# off-lineage: no toolkit resolve step, no status write-back, ubuntu-latest.
+# This rewrite: beta push + dispatch like the sibling legs, resolve-ci-toolkit
+# with the fleet pin, the bootstrap-freshness check kept as the file's second
+# half, and a visible-only GitLab commit status.
+#
+# Cost: one python scan plus one shell check; no gradle, no SDK. checkout is
+# recursive because submodule_prefixes (smscode/rules) enter the scan, which is
+# what makes the GitLab submodule-credential hard gate load-bearing here.
+#
+# Operator step after merging: the workflow ENTITY stays disabled_manually on
+# the repository -- a disabled workflow never auto-revives from a push. Enable
+# it once with `gh workflow enable dual-track.yml`.
+
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+
 permissions:
   contents: read
 
@@ -7,34 +34,66 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Manual-only by policy (2026-10-25): automatic triggers are removed so this file
-# can never start on its own. Release automation is driven from the project's
-# primary CI host; runs on this mirror are operator-initiated, and the inputs
-# below are the only way any publishing step turns on.
-on:
-  workflow_dispatch:
+env:
+  # GitLab project numeric for the commit-status write-back below
+  # (glab api projects/magisk3171%2FXposedSmsCode --jq .id, 2027-01-02).
+  GITLAB_PROJECT_ID: "83955172"
+  # Mirrors the GitLab pipeline's MAGISK_CI_TOOLKIT_DIR; the composite action
+  # materializes the checkout at this path.
+  MAGISK_CI_TOOLKIT_DIR: ${{ github.workspace }}/.magisk-ci-toolkit
 
 jobs:
   dual-track:
     name: Dual-track contract
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    if: github.actor != 'dependabot[bot]'
     steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-          fetch-depth: 0
-      - name: Configure GitLab credentials for toolkit
+      - name: Configure GitLab submodule credentials
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         run: |
           if [[ -z "$GITLAB_TOKEN" ]]; then
-            echo "::error::GITLAB_TOKEN secret is not set; cannot fetch the CI toolkit"
+            echo "::error::GITLAB_TOKEN secret is not set; cannot clone gitlab.com submodules"
             exit 1
           fi
           git config --global http.https://gitlab.com/.extraheader "AUTHORIZATION: basic $(printf 'oauth2:%s' "$GITLAB_TOKEN" | base64 -w0)"
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: ./.github/actions/resolve-ci-toolkit
+        with:
+          ref: b03ed13373b83132c7c15a63456cca0b7bbd6845
       - name: Check dual-track contract
-        run: python3 "${MAGISK_CI_TOOLKIT_DIR:-.magisk-ci-toolkit}/checks/dual_track_check.py" --root . --config scripts/config/dual-track.json
+        run: python3 "$MAGISK_CI_TOOLKIT_DIR/checks/dual_track_check.py" --root . --config scripts/config/dual-track.json
       - name: Check CI bootstrap freshness
         run: |
           TOOLKIT_DIR="$(bash scripts/resolve_ci_toolkit.sh)"
           bash "$TOOLKIT_DIR/codegen/sync_consumer_bootstrap.sh" --check "$PWD" "b03ed13373b83132c7c15a63456cca0b7bbd6845"
+      - name: Report status to GitLab
+        if: always()
+        continue-on-error: true
+        env:
+          GITLAB_STATUS_TOKEN: ${{ secrets.GITLAB_STATUS_TOKEN }}
+        run: |
+          set -u
+          if [ -z "${GITLAB_STATUS_TOKEN:-}" ]; then
+            echo "GITLAB_STATUS_TOKEN unset; skipping commit status write-back"
+            exit 0
+          fi
+          case "${{ job.status }}" in
+            success) state=success ;;
+            cancelled) state=canceled ;;
+            *) state=failed ;;
+          esac
+          curl -sf --request POST \
+            "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/statuses/${GITHUB_SHA}" \
+            --header "PRIVATE-TOKEN: ${GITLAB_STATUS_TOKEN}" \
+            --data-urlencode "state=${state}" \
+            --data-urlencode "name=GH/dual-track" \
+            --data-urlencode "ref=beta" \
+            --data-urlencode "target_url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --data-urlencode "description=GitHub Actions dual-track contract: ${state}" \
+            && echo "GitLab commit status written: ${state}" \
+            || echo "::warning::GitLab status write-back failed (visible-only by policy; not a gate)"
