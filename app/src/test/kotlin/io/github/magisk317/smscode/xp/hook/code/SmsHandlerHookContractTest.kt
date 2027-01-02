@@ -1,14 +1,14 @@
 package io.github.magisk317.smscode.xp.hook.code
 
+import io.github.magisk317.smscode.projectFile
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 class SmsHandlerHookContractTest {
 
     @Test
     fun `dispatch intent marks handled only after runtime contexts are available`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/code/SmsHandlerHook.kt",
         ).readText()
 
@@ -39,7 +39,7 @@ class SmsHandlerHookContractTest {
 
     @Test
     fun `dispatch context fallback recovers from inbound handler before scanning args`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/code/SmsHandlerHook.kt",
         ).readText()
 
@@ -61,7 +61,7 @@ class SmsHandlerHookContractTest {
 
     @Test
     fun `dispatch context fallback logs recovery stages`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/code/SmsHandlerHook.kt",
         ).readText()
 
@@ -88,7 +88,7 @@ class SmsHandlerHookContractTest {
 
     @Test
     fun `dispatch chain conflict suppression notifies with event id`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/code/SmsHandlerHook.kt",
         ).readText()
 
@@ -111,11 +111,4 @@ class SmsHandlerHookContractTest {
         )
     }
 
-    private fun resolveProjectFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.isFile) return direct
-        val parent = File("../$relativePath")
-        require(parent.isFile) { "Cannot resolve file: $relativePath" }
-        return parent
-    }
 }

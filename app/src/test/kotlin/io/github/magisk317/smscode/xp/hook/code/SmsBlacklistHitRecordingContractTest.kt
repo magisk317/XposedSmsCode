@@ -1,8 +1,8 @@
 package io.github.magisk317.smscode.xp.hook.code
 
+import io.github.magisk317.smscode.projectFile
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 /**
  * Source-order contracts for the blacklist hit audit trail. The recorder is
@@ -13,7 +13,7 @@ class SmsBlacklistHitRecordingContractTest {
 
     @Test
     fun `dispatch chain records the hit between evaluation and delete scheduling`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/code/SmsHandlerHook.kt",
         ).readText()
 
@@ -30,7 +30,7 @@ class SmsBlacklistHitRecordingContractTest {
 
     @Test
     fun `provider gate keeps its own match list and records the matched draft`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/telephony/SmsProviderHook.kt",
         ).readText()
 
@@ -48,7 +48,7 @@ class SmsBlacklistHitRecordingContractTest {
 
     @Test
     fun `provider hit insert gates on the enable pref before persisting`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "runtime/src/main/kotlin/io/github/magisk317/smscode/data/db/DBProvider.kt",
         ).readText()
 
@@ -62,7 +62,7 @@ class SmsBlacklistHitRecordingContractTest {
 
     @Test
     fun `dispatch intent handler passes the recorder port to the shared handler`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/code/SmsDispatchIntentHandler.kt",
         ).readText()
 
@@ -74,7 +74,7 @@ class SmsBlacklistHitRecordingContractTest {
 
     @Test
     fun `mms host fills the match detail and records through the shared slot`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/mms/MmsMessagesHook.kt",
         ).readText()
 
@@ -89,11 +89,4 @@ class SmsBlacklistHitRecordingContractTest {
         )
     }
 
-    private fun resolveProjectFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.isFile) return direct
-        val parent = File("../$relativePath")
-        require(parent.isFile) { "Cannot resolve file: $relativePath" }
-        return parent
-    }
 }

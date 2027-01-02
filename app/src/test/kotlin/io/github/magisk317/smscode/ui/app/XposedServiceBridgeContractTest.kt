@@ -1,5 +1,7 @@
 package io.github.magisk317.smscode.ui.app
 
+import io.github.magisk317.smscode.projectPath
+import io.github.magisk317.smscode.projectFile
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -101,21 +103,6 @@ class XposedServiceBridgeContractTest {
             ),
         )
         assertTrue(productionSources.none { legacyBlockingCall in it.readText() })
-    }
-
-    private fun projectFile(relativePath: String): File {
-        val file = projectPath(relativePath)
-        require(file.isFile) { "Cannot resolve file: $relativePath" }
-        return file
-    }
-
-    private fun projectPath(relativePath: String): File {
-        val direct = File(relativePath)
-        return if (direct.exists() || File("settings.gradle.kts").isFile) {
-            direct
-        } else {
-            File("../$relativePath")
-        }
     }
 
     private fun productionAppFiles(vararg suffixes: String): List<File> {

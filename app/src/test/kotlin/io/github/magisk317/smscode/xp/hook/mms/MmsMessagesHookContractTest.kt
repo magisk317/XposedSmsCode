@@ -1,14 +1,14 @@
 package io.github.magisk317.smscode.xp.hook.mms
 
+import io.github.magisk317.smscode.projectFile
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 class MmsMessagesHookContractTest {
 
     @Test
     fun `conflict suppression notifies when plugin context is available`() {
-        val source = resolveProjectFile(
+        val source = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/hook/mms/MmsMessagesHook.kt",
         ).readText()
 
@@ -22,11 +22,4 @@ class MmsMessagesHookContractTest {
         assertTrue(notifyIndex >= 0, "MMS conflict suppression must notify the user")
     }
 
-    private fun resolveProjectFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.isFile) return direct
-        val parent = File("../$relativePath")
-        require(parent.isFile) { "Cannot resolve file: $relativePath" }
-        return parent
-    }
 }

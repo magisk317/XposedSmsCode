@@ -1,10 +1,10 @@
 package io.github.magisk317.smscode.xp
 
+import io.github.magisk317.smscode.projectFile
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
 
 class LibXposedEntryContractTest {
 
@@ -12,15 +12,15 @@ class LibXposedEntryContractTest {
     fun `libxposed entrypoint and hot reload metadata stay aligned`() {
         assertEquals(
             "io.github.magisk317.smscode.xp.LibXposedEntry",
-            resolveProjectFile("app/src/main/resources/META-INF/xposed/java_init.list").readText().trim(),
+            projectFile("app/src/main/resources/META-INF/xposed/java_init.list").readText().trim(),
         )
 
-        val moduleProps = resolveProjectFile("app/src/main/resources/META-INF/xposed/module.prop").readText()
+        val moduleProps = projectFile("app/src/main/resources/META-INF/xposed/module.prop").readText()
         assertTrue("minApiVersion=102" in moduleProps)
         assertTrue("targetApiVersion=102" in moduleProps)
         assertTrue("autoHotReload=true" in moduleProps)
 
-        val scope = resolveProjectFile("app/src/main/resources/META-INF/xposed/scope.list")
+        val scope = projectFile("app/src/main/resources/META-INF/xposed/scope.list")
             .readLines()
             .filter { it.isNotBlank() }
             .toSet()
@@ -35,10 +35,10 @@ class LibXposedEntryContractTest {
 
     @Test
     fun `sms code entry does not install relay notification ingress`() {
-        val entrySource = resolveProjectFile(
+        val entrySource = projectFile(
             "hook/src/main/kotlin/io/github/magisk317/smscode/xp/LibXposedEntry.kt",
         ).readText()
-        val manifest = resolveProjectFile("app/src/main/AndroidManifest.xml").readText()
+        val manifest = projectFile("app/src/main/AndroidManifest.xml").readText()
 
         assertFalse("NotificationManagerHook()" in entrySource)
         assertFalse("ForwardReceiver" in manifest)
@@ -47,7 +47,7 @@ class LibXposedEntryContractTest {
 
     @Test
     fun `release shrinking preserves libxposed entry and hook contracts`() {
-        val rules = resolveProjectFile("app/proguard-common.pro").readText()
+        val rules = projectFile("app/proguard-common.pro").readText()
 
         assertTrue("-keep class io.github.magisk317.smscode.xp.** { *; }" in rules)
         assertTrue("-keep class io.github.magisk317.xposed.** { *; }" in rules)
@@ -60,13 +60,4 @@ class LibXposedEntryContractTest {
     // to the kit repository with Wave 1 of the artifact-first rollout:
     // BaseLibXposedEntryHotReloadTest there pins the same invariants, this
     // consumer's superset included.
-
-
-    private fun resolveProjectFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.isFile) return direct
-        val parent = File("../$relativePath")
-        require(parent.isFile) { "Cannot resolve file: $relativePath" }
-        return parent
-    }
 }
