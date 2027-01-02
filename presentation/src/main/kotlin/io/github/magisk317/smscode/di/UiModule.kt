@@ -1,6 +1,7 @@
 package io.github.magisk317.smscode.di
 
 import io.github.magisk317.smscode.presentation.BuildConfig
+import io.github.magisk317.smscode.runtime.BuildConfig as RuntimeBuildConfig
 import io.github.magisk317.smscode.ui.home.AppConfigViewModel
 import io.github.magisk317.smscode.ui.home.CloudBackupShellViewModel
 import io.github.magisk317.smscode.ui.home.SettingsViewModel
@@ -53,6 +54,11 @@ val uiModule = module {
                     else -> null
                 }
             },
+            // Naming the applicationId mounts the npm CI-index carrier leg (kit maps this id
+            // to @magisk317/smscode-ci) behind the GitLab CI artifact leg on the CI track; the
+            // carrier ships the same manifest as a domestic-fast fallback. See ui-kit's
+            // CiIndexUpdateSource for the chain order and fall-through contract.
+            ciIndexPackageName = { RuntimeBuildConfig.APPLICATION_ID },
         )
 
         val checker = AppUpdateChecker(
