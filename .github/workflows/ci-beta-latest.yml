@@ -1,0 +1,1078 @@
+name: CI Beta Latest
+
+# Rolling `ci-beta-latest` asset pump -- a byte RELAY, not a build.
+#
+# Model: GitLab is the only build / CI / release surface. Every beta push is
+# built there and its CI-track update artifacts are staged under
+# ci-dist/<applicationId>/ by scripts/ci/stage_ci_dist.sh, in a version-keyed
+# directory (version.txt pointer + <versionName>/<apk> + .apk.sha256 +
+# -manifest.json). GitHub is a mirror face only. This workflow NEVER builds and
+# NEVER allocates a versionCode; it only copies the four staged bytes of the
+# newest announce-complete GitLab beta build into this repository's GitHub
+# `ci-beta-latest` rolling release under stable names, overwriting what is
+# already there.
+#
+# What "announce-complete" means here is identical to the matcher in
+# npm-ci-track.yml and ui-kit's GitLabCiArtifactUpdateSource: a pipeline on ref
+# beta whose successful `android:build` job carries an artifact AND whose
+# successful `telegram:ci` job carries an artifact AND whose announcement
+# marker (ci-dist/telegram-announcement.txt) is four-field consistent with the
+# pipeline and its staged sidecar. Scanning walks beta pipelines newest-first
+# and takes the first that satisfies all of it.
+#
+# Consumers of the resulting GitHub release:
+#   * npm-ci-track.yml -- downloads `<apk>` from this release, computes its
+#     sha256, then walks the same GitLab pipelines until a staged manifest
+#     carries that exact sha256, so the npm index can never describe an APK
+#     face GitLab never staged. This pump is what puts those bytes there.
+#   * The overseas human-facing APK download for CI testers.
+#
+# No GitLab secret is used: GitLab is public and its job-artifact API is read
+# anonymously here (same as npm-ci-track.yml). `contents: write` exists only so
+# gh can create and clobber this repository's own rolling release.
+#
+# Triggers: a schedule poll plus manual dispatch. There is deliberately no push
+# trigger -- a announce-complete build lands on the GitLab side, which GitHub
+# is not notified about, so the only faithful trigger is polling.
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One poll at a time, and never cancel one mid-write: a run killed between asset
+# uploads could leave a torn release (new APK, old sidecars) that the next poll has
+# to direction-test. A slow poll cannot build a backlog behind it either -- with the
+# default queue property (single), a run joining this group cancels the one already
+# pending, so at most one poll ever waits (GitHub's documented concurrency semantics;
+# only an explicit queue: max would let pending runs accumulate).
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  GITLAB_PROJECT_PATH: "magisk3171/XposedSmsCode"
+  CHANNEL_ROOT: "ci-dist/com.github.tianma8023.xposed.smscode"
+  STAGED_APK_NAME: "app-ci.apk"
+  STAGED_MANIFEST_NAME: "app-ci-manifest.json"
+  CI_TRACK_RELEASE_TAG: ci-beta-latest
+  CI_BRANCH: beta
+  CI_BUILD_JOB: android:build
+  CI_ANNOUNCEMENT_JOB: telegram:ci
+  CI_ANNOUNCEMENT_PATH: ci-dist/telegram-announcement.txt
+
+jobs:
+  pump:
+    name: Mirror newest GitLab beta ci-dist build to ci-beta-latest
+    runs-on: ubuntu-latest
+    # Sized around the named clocks and the real per-call caps, added along ONE
+    # poll's serial worst-case leg rather than stacking every phase's theoretical
+    # overshoot as if independent polls could coincide:
+    #   scan phase          600 budget + one in-flight gl_get (curl --max-time
+    #                       caps the whole call, connect included, at 60s)  = 660
+    #   staged fetch phase  600 budget + one in-flight gl_dl (420s cap)     = 1020
+    #   GitHub reads        the worst leg that can co-occur: asset-list view
+    #                       + weak-basis small-asset download, 2 x 120       = 240
+    #                       (the existence-probe leg cannot co-occur with it:
+    #                       failed view + live tag endpoint exits red at the
+    #                       probe, and both-failed skips the download)
+    #   stray cleanup       120s-capped release-by-tag read + 300 budget +
+    #                       one in-flight 120s-capped delete                = 540
+    #   write               one 600s-capped run_upload (create or upload)    = 600
+    #   total worst leg                                                        3060
+    # 51 minutes under a 60-minute ceiling, so a phase budget always fires and
+    # names itself before the runner can reach "timeout-minutes was exceeded";
+    # the runner stays the backstop for something wedged outside the named
+    # clocks, never the way a slow link reports failure.
+    timeout-minutes: 60
+    steps:
+      - name: Resolve and verify newest announce-complete GitLab beta build
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://gitlab.com/api/v4"
+          ENC="${GITLAB_PROJECT_PATH//\//%2F}"
+          UA="ci-beta-latest-pump GitHub Actions (GitLab -> GitHub rolling asset mirror)"
+
+          # The error text goes to stderr (it is a failure, and that is where an
+          # operator looks first); the annotation goes to stdout, because the runner
+          # only parses workflow commands on stdout -- a ::error:: emitted on stderr
+          # is plain log text and never becomes an annotation on the run.
+          # Every red run gets a summary block. The upload failure path states
+          # the doctrine ("a red X with an empty summary is the shape this file
+          # keeps refusing to leave behind"); fail() is every red exit of this
+          # step -- scan transports, staged-fetch transports, and both scan-tail
+          # contract/announce decisions -- and all of them provably fire before
+          # any write, so "release untouched" is always true when this runs.
+          fail() {
+            echo "::error::$*"
+            echo "$*" >&2
+            {
+              echo "## ci-beta-latest pump"
+              echo ""
+              echo "- decision: **FAILED** (fail-closed, release untouched)"
+              echo "- reason: $*"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          # Phase wall-clock budgets, declared before the transports that consume
+          # them. Per-request caps bound one wedged call, but the scan makes up to a
+          # hundred of them, and only a phase budget keeps the phase itself bounded.
+          # Enforcement is pre-request (and once per scan iteration), so a phase may
+          # overshoot its deadline by at most one capped in-flight call (worst case a
+          # retried gl_get: about 3x70s). That makes the budgets the bound that names
+          # the phase, and timeout-minutes above the deliberate OUTER bound for
+          # accumulated slowness across phases -- including gh talking to GitHub,
+          # whose upload steps carry their own named wall-clock cap further below.
+          # The four named clocks (scan, staged fetch, upload, stray cleanup) sum
+          # to 2100s and timeout-minutes above is set strictly above that sum plus
+          # every per-phase in-flight overshoot plus the five capped gh calls the
+          # phases share between them (the job-level comment carries the addition),
+          # so a budget trip is always the failure that speaks first and names its
+          # phase; the runner timeout only fires for something wedged outside the
+          # named clocks, and the step logs say which.
+          SCAN_BUDGET_SECONDS=600
+          PUMP_BUDGET_SECONDS=600
+          # Enforced inside the transports, not just at the top of the scan loop: a
+          # per-iteration check still lets one pipeline's worth of requests (jobs,
+          # sidecar, manifest, marker -- each capped and retried) overrun the budget
+          # after the last check, which would put the runner's timeout back in the
+          # position these comments say it must never reach. Every request therefore
+          # re-reads the deadline, so the budget holds for the phase it covers, and the
+          # per-iteration loop check compares against the same PHASE_DEADLINE rather
+          # than a second, slightly different expression of the same budget.
+          PHASE_NAME=""
+          PHASE_BUDGET=""
+          PHASE_DEADLINE=""
+          phase_deadline() { echo $(( SECONDS + $1 )); }
+          # A deadline stop gets its own exit code because most gl_get call sites sit
+          # inside command substitutions, where `exit` leaves the subshell and the
+          # parent only sees a non-zero status -- typically indistinguishable from
+          # "this pipeline has no readable artifact". Sites that treat a failed fetch
+          # as a skip call die_on_deadline first, so a scan that ran out of time is
+          # always reported as that and never as N unqualifying pipelines.
+          DEADLINE_EXIT=86
+          phase_check() {
+            if [ -n "$PHASE_DEADLINE" ] && [ "$SECONDS" -ge "$PHASE_DEADLINE" ]; then
+              # Two deliberate choices. It RETURNS the reserved code rather than
+              # exiting, so the handler at every call site still runs and fail() puts
+              # the annotation on stdout, where GitHub parses it. And the line itself
+              # goes to stderr, because the staged fetch calls the transports as
+              # `gl_get url > version.txt`: an echo on stdout here would be written
+              # INSIDE the artifact file and the log would keep nothing but a code --
+              # the failure this fixture's redirect case now pins down.
+              echo "$PHASE_NAME exceeded its ${PHASE_BUDGET}s wall-clock budget before a request" >&2
+              return "$DEADLINE_EXIT"
+            fi
+            return 0
+          }
+          die_on_deadline() {
+            if [ "$1" -eq "$DEADLINE_EXIT" ]; then
+              fail "$PHASE_NAME exceeded its ${PHASE_BUDGET}s wall-clock budget; a verdict built from a partial scan or a half-read release is exactly what this pump refuses to guess, so stopping red and letting the next poll retry"
+            fi
+          }
+          # Two bounded transports, because the pump fetches two kinds of thing.
+          # Metadata (pipeline and job lists, version sidecars, announcement markers,
+          # manifests) is a few hundred bytes: fail fast. An unbounded request would
+          # otherwise sit here until the job timeout, and with
+          # cancel-in-progress false that stalled run also holds the concurrency key
+          # and squeezes out every later poll. A stalled trickle is caught by
+          # --speed-limit/--speed-time, so the overall cap does not have to be big
+          # enough to hide one. (Transport shape only; the announce-complete matcher
+          # semantics stay identical to npm-ci-track.yml.)
+          # A failed metadata fetch has two opposite meanings inside a newest-first
+          # scan, so the transport reports which one it actually saw. GitLab answering
+          # 404 means this pipeline genuinely does not carry that artifact: that is
+          # scan noise, skipping it is right. Any other failure (5xx, timeout, reset)
+          # says nothing about whether the pipeline qualifies, and walking past one
+          # would hand the scan an older build labeled "newest" -- which the versionCode
+          # guard then reports as REFUSED-DOWNGRADE, blaming GitLab for a network blip.
+          # Sites therefore branch on GL_NOT_THERE (skip) vs anything else (fail red,
+          # let the next poll retry). -f is kept so curl's --retry still re-tries
+          # transient 5xx, and the code curl saw is captured via write-out, which is
+          # emitted even when -f makes curl exit 22.
+          GL_NOT_THERE=44
+          GL_TRANSPORT_FAIL=45
+          gl_get() {
+            phase_check || return "$DEADLINE_EXIT"
+            local status rc=0
+            local body_file="$RUNNER_TEMP/.gl-get-body"
+            status="$(curl -fsS --connect-timeout 10 --max-time 60 --retry 2 --retry-delay 3 \
+              --speed-limit 1024 --speed-time 30 -o "$body_file" --write-out '%{http_code}' \
+              -H "User-Agent: $UA" "$1")" || rc=$?
+            if [ "$rc" -eq 22 ] && [ "$status" = "404" ]; then
+              return "$GL_NOT_THERE"
+            fi
+            if [ "$rc" -ne 0 ]; then
+              return "$GL_TRANSPORT_FAIL"
+            fi
+            case "$status" in
+              2??) cat "$body_file" ;;
+              *) return "$GL_TRANSPORT_FAIL" ;;
+            esac
+          }
+          # Bulk bytes (the staged APK) are the one large transfer here, so they get a
+          # longer cap than metadata: a cap tuned for a few hundred bytes would turn a
+          # big file on a slow link into a red poll, which is a failure this step would
+          # be inventing. The cap is deliberately SMALLER than the staged-fetch phase
+          # budget it lives inside (PUMP_BUDGET_SECONDS below): were they the same
+          # number, a slow-but-successful APK transfer could eat the whole phase and the
+          # sidecar/manifest fetches that must follow it would die at the deadline -- a
+          # red run blaming the phase for a transfer that actually worked. The phase
+          # budget is the transfer cap plus headroom for the three metadata fetches that
+          # share the phase. No retry is deliberate: curl restarts an interrupted
+          # transfer from offset 0, so a second attempt would double the worst case while
+          # the next poll in twenty minutes is the retry that actually helps. A stalled
+          # stream is still cut by --speed-time.
+          APK_DOWNLOAD_MAX_TIME=420
+          gl_dl() {
+            phase_check || return "$DEADLINE_EXIT"
+            curl -fsS --connect-timeout 10 --max-time "$APK_DOWNLOAD_MAX_TIME" \
+              --speed-limit 1024 --speed-time 120 -H "User-Agent: $UA" "$1"
+          }
+
+          pump_dir="$RUNNER_TEMP/pump"
+          rm -rf "$pump_dir"
+          mkdir -p "$pump_dir"
+          cd "$pump_dir"
+
+          PHASE_NAME="scan"
+          PHASE_BUDGET="$SCAN_BUDGET_SECONDS"
+          PHASE_DEADLINE="$(phase_deadline "$SCAN_BUDGET_SECONDS")"
+          # Pipelines the scan passes over for being merely not-yet-announce-complete
+          # are routine scan noise, not actionable state: annotating every one of
+          # them would produce thousands of ::warning:: lines a day and drown the
+          # warnings that do matter (digest fallbacks, refused downgrades). Detail
+          # stays in the log as plain lines; one aggregate annotation comes out at
+          # the end of the scan.
+          scan_skips=0
+          # Every skip also lands in a bucket, because the scan tail has to decide
+          # between a red run and a green no-op and "nothing qualified" is only half
+          # the question: a quiet repository and a broken announce contract look
+          # identical until you ask WHY each pipeline was passed over. An unlabelled
+          # skip defaults to the contract bucket, so a site added later without a
+          # bucket can only ever make the tail louder, never quieter.
+          idle_pipelines=0
+          announce_silent=0
+          contract_breaks=0
+          in_flight_pipelines=0
+          ann_expired_pipelines=0
+          skip_pipeline() {
+            scan_skips=$((scan_skips + 1))
+            case "${3:-contract}" in
+              idle) idle_pipelines=$((idle_pipelines + 1)) ;;
+              announce) announce_silent=$((announce_silent + 1)) ;;
+              in_flight) in_flight_pipelines=$((in_flight_pipelines + 1)) ;;
+              ann_expired) ann_expired_pipelines=$((ann_expired_pipelines + 1)) ;;
+              *) contract_breaks=$((contract_breaks + 1)) ;;
+            esac
+            echo "skip: pipeline $1: $2"
+          }
+          # The pipelines endpoint carries each pipeline's status and the
+          # verdict buckets must use it: a poll landing in the window between
+          # android:build succeeding and telegram:ci finishing watches a build
+          # LAND, not one that landed unannounced, and counting it as the latter
+          # would let the scan tail call a chain mid-sentence a chain dying.
+          # The names are matched by exact equality, so the moving list is spelled
+          # in GitLab's own vocabulary -- which writes the resource wait singular,
+          # `waiting_for_resource`: a plural spelling here is a dead branch that
+          # silently lets still-queued pipelines testify. `blocked` (waiting on an
+          # external event or a parent pipeline) rides with the moving ones: a
+          # green build inside it has not had its announce turn yet, which is
+          # mid-sentence, not a dying chain.
+          # Only landed pipelines (success/failed/canceled/skipped/manual, and
+          # any future status this cannot name) may testify about the announce
+          # chain; still-moving ones go to in_flight, which can never tip the
+          # tail toward red. Mid-flight PUMPING is untouched: a pipeline whose
+          # build and announcement are both green qualifies regardless of its
+          # overall status, so this only restricts who counts as evidence.
+          in_flight_status() {
+            case "$1" in
+              created|waiting_for_resource|blocked|preparing|pending|running) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          # Fetched fields can reach log lines before any shape gate has vetted
+          # them, so control characters are stripped and values length-capped.
+          clean_field() { printf '%s' "$1" | tr -d '[:cntrl:]' | cut -c1-128; }
+
+          matched_pid=""
+          matched_sha=""
+          build_job=""
+          ver=""
+          page=1
+          while [ "$page" -le 4 ]; do
+            pipelines="$(gl_get "$API/projects/$ENC/pipelines?ref=$CI_BRANCH&order_by=id&sort=desc&per_page=25&page=$page")" \
+               || { die_on_deadline "$?" "$PHASE_NAME"; fail "GitLab API unreachable scanning $GITLAB_PROJECT_PATH ref $CI_BRANCH (page $page)"; }
+            # A 200 whose body is not a JSON array (a proxy error page, a bare `null`,
+            # HTML) must not read as "no more pages": breaking here can end the whole
+            # scan with every bucket at zero, and the tail would print the GREEN
+            # nothing-pumpable verdict -- the arrival the tail comment swears cannot
+            # happen ("GitLab being unreachable never reaches here"). Type-gate the
+            # payload before counting it; jq's own parse complaint goes to the log.
+            jq -e 'type == "array"' <<<"$pipelines" > "$RUNNER_TEMP/scan-page-shape.out" \
+              || fail "GitLab answered page $page of the pipelines scan with an unparseable or non-array body; refusing to read a broken payload as an empty scan"
+            [ "$(jq 'length' <<<"$pipelines")" -gt 0 ] || break
+            while read -r pipeline_id pipeline_sha pipeline_status; do
+              [ -n "$pipeline_id" ] || continue
+              # The file's doctrine, applied at the single door these fields enter by:
+              # no fetched value reaches a log line, a URL, or a comparison before its
+              # control characters are stripped. For genuine GitLab answers (numeric id,
+              # hex sha, enum status) this is a no-op; an answer that changes shape here
+              # is broken upstream, and the jobs fetch a line below turns that poll red,
+              # which is the honest outcome.
+              pipeline_id="$(clean_field "$pipeline_id")"
+              pipeline_sha="$(clean_field "$pipeline_sha")"
+              pipeline_status="$(clean_field "$pipeline_status")"
+              # Same deadline the transports enforce, so this phase has exactly one
+              # cut-off and the message names the one that actually fired.
+              if [ -n "$PHASE_DEADLINE" ] && [ "$SECONDS" -ge "$PHASE_DEADLINE" ]; then
+                fail "$PHASE_NAME exceeded its ${PHASE_BUDGET}s wall-clock budget (reached page $page); a 'newest announce-complete' verdict built from a partial scan is exactly what this pump refuses to guess, so stopping red and letting the next poll retry"
+              fi
+              # A per-pipeline jobs fetch never 404s for an existing pipeline, so
+              # a failure here is a transient API error, not "this pipeline does
+              # not qualify". Fail rather than continue: continuing would let an
+              # older pipeline win the newest-first scan and silently serve a
+              # stale relay, whereas a failed poll just retries in 20 minutes.
+              jobs_json="$(gl_get "$API/projects/$ENC/pipelines/$pipeline_id/jobs?per_page=100")" \
+                 || { die_on_deadline "$?" "$PHASE_NAME"; fail "GitLab API unreachable fetching jobs for pipeline $pipeline_id; aborting so the next poll retries rather than risking an older-build relay"; }
+              build_job="$(jq -r --arg n "$CI_BUILD_JOB" \
+                'map(select(.name == $n and .status == "success" and ((.artifacts_file // {}) | (.filename // "")) != "")) | first // empty | .id' \
+                <<<"$jobs_json")"
+              ann_job="$(jq -r --arg n "$CI_ANNOUNCEMENT_JOB" \
+                'map(select(.name == $n and .status == "success" and ((.artifacts_file // {}) | (.filename // "")) != "")) | first // empty | .id' \
+                <<<"$jobs_json")"
+              # A missing announcement has two faces the buckets must not merge: the
+              # job never landed green (the chain went silent), or it landed green
+              # long ago and GitLab has since EXPIRED its artifact (the chain spoke;
+              # the evidence aged). Ask for the second face separately -- success
+              # regardless of artifacts_file -- so expiry lands in its own bucket.
+              ann_landed="$(jq -r --arg n "$CI_ANNOUNCEMENT_JOB" \
+                'map(select(.name == $n and .status == "success")) | first // empty | .id' \
+                <<<"$jobs_json")"
+              # Skipping is the right verdict here, but the two halves mean different
+              # things downstream: no build job at all is a quiet repository, while a
+              # build that succeeded with no announcement is the announce chain going
+              # quiet -- the failure shape this fleet has been burned by before. Name
+              # the one way a qualifying pipeline could still look like this: more than
+              # per_page jobs pushing the two we need off page 1.
+              if [ -z "$build_job" ]; then
+                if in_flight_status "$pipeline_status"; then
+                  skip_pipeline "$pipeline_id" "pipeline still $pipeline_status: no successful '$CI_BUILD_JOB' yet is what an in-progress build looks like, not evidence about the announce chain" in_flight
+                else
+                  skip_pipeline "$pipeline_id" "no successful '$CI_BUILD_JOB' with artifacts among its jobs; if this pipeline does run it, check whether it has more than 100 jobs (only the first page is read)" idle
+                fi
+                continue
+              fi
+              if [ -z "$ann_job" ]; then
+                if in_flight_status "$pipeline_status"; then
+                  skip_pipeline "$pipeline_id" "pipeline still $pipeline_status: '$CI_BUILD_JOB' succeeded while '$CI_ANNOUNCEMENT_JOB' has not landed yet -- the announcement is still being made, which is not a dying announce chain" in_flight
+                elif [ -n "$ann_landed" ]; then
+                  skip_pipeline "$pipeline_id" "'$CI_BUILD_JOB' succeeded and '$CI_ANNOUNCEMENT_JOB' succeeded too, but GitLab has since expired the announcement artifact: the announcement was made, and evidence this old testifies neither to a living chain nor to a dying one" ann_expired
+                else
+                  skip_pipeline "$pipeline_id" "'$CI_BUILD_JOB' succeeded but no successful '$CI_ANNOUNCEMENT_JOB' with artifacts among its jobs -- a build landed without an announcement (job absent or not successful -- a green-then-expired artifact was bucketed apart just above -- and the run itself is visible on GitLab)" announce
+                fi
+                continue
+              fi
+
+              # Note the shape: no pipe inside the substitution. Piping through tr
+              # there would report tr's status instead of the fetch's, and a transport
+              # failure would then look exactly like an empty sidecar.
+              ver_rc=0
+              ver="$(gl_get "$API/projects/$ENC/jobs/$build_job/artifacts/$CHANNEL_ROOT/version.txt")" || ver_rc=$?
+              ver="${ver//$'\r'/}"; ver="${ver//$'\n'/}"
+              if [ "$ver_rc" -ne 0 ]; then
+                die_on_deadline "$ver_rc" "$PHASE_NAME"
+                [ "$ver_rc" -eq "$GL_NOT_THERE" ] \
+                  || fail "GitLab did not answer for pipeline $pipeline_id's $CHANNEL_ROOT/version.txt (transport failure, not a 404); passing it over would let an older build win this scan labeled newest"
+                skip_pipeline "$pipeline_id" "$CHANNEL_ROOT/version.txt answered 404 although jobs-fetch just reported live artifacts for this job: the staged path is not where the contract puts it (layout or CHANNEL_ROOT break), which GitLab artifact expiry cannot produce (expiry zeroes artifacts_file and filters the job out above)" contract
+                continue
+              fi
+              [[ "$ver" =~ ^[A-Za-z0-9._+-]+-[0-9]{8}_[0-9]{6}$ ]] \
+                || { skip_pipeline "$pipeline_id" "sidecar '$(clean_field "$ver")' outside the version shape" contract; continue; }
+
+              manifest_rc=0
+              manifest="$(gl_get "$API/projects/$ENC/jobs/$build_job/artifacts/$CHANNEL_ROOT/$ver/$STAGED_MANIFEST_NAME")" || manifest_rc=$?
+              if [ "$manifest_rc" -ne 0 ]; then
+                die_on_deadline "$manifest_rc" "$PHASE_NAME"
+                [ "$manifest_rc" -eq "$GL_NOT_THERE" ] \
+                  || fail "GitLab did not answer for pipeline $pipeline_id's staged manifest (transport failure, not a 404); passing it over would let an older build win this scan labeled newest"
+                skip_pipeline "$pipeline_id" "staged $STAGED_MANIFEST_NAME answered 404 under a version sidecar that exists, although jobs-fetch reported live artifacts: incomplete staged set / layout break, not expiry" contract
+                continue
+              fi
+              [ "$(jq -r '.versionName // ""' <<<"$manifest")" = "$ver" ] \
+                || { skip_pipeline "$pipeline_id" "manifest versionName disagrees with sidecar '$(clean_field "$ver")'" contract; continue; }
+              code="$(jq -r '.versionCode // ""' <<<"$manifest" || true)"
+              [[ "$code" =~ ^[0-9]+$ ]] && [ "$code" -gt 0 ] \
+                || { skip_pipeline "$pipeline_id" "manifest versionCode '$(clean_field "$code")' unusable" contract; continue; }
+
+              # Note the deliberate absence of a status gate from here down: a
+              # pipeline still running overall CAN reach these contract skips,
+              # but only with build AND announcement green, which means the
+              # artifacts being judged really exist and really answer in a
+              # forbidden shape -- a moving pipeline cannot make that honest.
+              # Probe the third sidecar too: a set that has version.txt and the
+              # manifest but no sha256 file is a layout break of exactly the kind
+              # the version/manifest probes exist to catch, and letting it qualify
+              # meant picking it, red-failing its fetch, and never falling through
+              # to an older complete build.
+              sha_probe_rc=0
+              sha_probe="$(gl_get "$API/projects/$ENC/jobs/$build_job/artifacts/$CHANNEL_ROOT/$ver/$STAGED_APK_NAME.sha256")" || sha_probe_rc=$?
+              # Existence/transport probe only: the sidecar's bytes are fetched
+              # again by the staged-fetch phase, where they are integrity-checked
+              # against the APK. Consume the variable so the linter knows the
+              # disuse is deliberate.
+              : "$sha_probe"
+              if [ "$sha_probe_rc" -ne 0 ]; then
+                die_on_deadline "$sha_probe_rc" "$PHASE_NAME"
+                [ "$sha_probe_rc" -eq "$GL_NOT_THERE" ] \
+                  || fail "GitLab did not answer for pipeline $pipeline_id's staged $STAGED_APK_NAME.sha256 (transport failure, not a 404); passing it over would let an older build win this scan labeled newest"
+                skip_pipeline "$pipeline_id" "staged $STAGED_APK_NAME.sha256 missing although version sidecar and manifest are present: incomplete staged set / layout break" contract
+                continue
+              fi
+
+              marker_rc=0
+              marker="$(gl_get "$API/projects/$ENC/jobs/$ann_job/artifacts/$CI_ANNOUNCEMENT_PATH")" || marker_rc=$?
+              marker="${marker//$'\r'/}"
+              if [ "$marker_rc" -ne 0 ]; then
+                die_on_deadline "$marker_rc" "$PHASE_NAME"
+                [ "$marker_rc" -eq "$GL_NOT_THERE" ] \
+                  || fail "GitLab did not answer for pipeline $pipeline_id's $CI_ANNOUNCEMENT_PATH marker (transport failure, not a 404); passing it over would let an older build win this scan labeled newest"
+                skip_pipeline "$pipeline_id" "announcement job succeeded but has no readable $CI_ANNOUNCEMENT_PATH" announce
+                continue
+              fi
+              # Marker fields are content fetched from another system and every
+              # one of them reaches a log line: each is clean_field'd at parse
+              # time so a stray newline cannot forge workflow commands.
+              m_pid=""; m_commit=""; m_mgr=""; m_rt=""
+              while IFS='=' read -r mkey mvalue; do
+                case "$mkey" in
+                  pipeline_id) m_pid="$(clean_field "$mvalue")" ;;
+                  commit) m_commit="$(clean_field "$mvalue")" ;;
+                  manager_version) m_mgr="$(clean_field "$mvalue")" ;;
+                  runtime_version) m_rt="$(clean_field "$mvalue")" ;;
+                esac
+              done <<<"$marker"
+              [ "$m_pid" = "$pipeline_id" ] \
+                || { skip_pipeline "$pipeline_id" "marker pipeline_id '$m_pid' mismatch" contract; continue; }
+              [ "${m_commit:0:8}" = "${pipeline_sha:0:8}" ] \
+                || { skip_pipeline "$pipeline_id" "marker commit '$m_commit' != pipeline sha ${pipeline_sha:0:8}" contract; continue; }
+              # Both marker versions must equal the staged sidecar. That is not the
+              # pump inventing a rule: it is copied verbatim from the announce
+              # contract in npm-ci-track.yml, which publishes these same bytes to
+              # npm. Identical predicate means the pump and the npm track accept
+              # exactly the same builds; loosening it only here would let the pump
+              # publish a manager channel the npm track refuses, splitting one
+              # release across two faces. If the manager and runtime axes ever
+              # genuinely diverge, both surfaces fail the same loud way and the
+              # fix belongs to whatever writes the marker.
+              [ "$m_mgr" = "$ver" ] && [ "$m_rt" = "$ver" ] \
+                || { skip_pipeline "$pipeline_id" "marker versions (manager '$m_mgr', runtime '$m_rt') disagree with sidecar '$ver'" contract; continue; }
+
+              matched_pid="$pipeline_id"
+              matched_sha="$pipeline_sha"
+              break 2
+            done < <(jq -r '.[] | "\(.id) \(.sha) \(.status)"' <<<"$pipelines")
+            page=$((page + 1))
+          done
+          # "Nothing pumpable" is three different states wearing one coat, and the
+          # schedule means the difference is 72 runs a day: a repository whose beta
+          # branch nobody has pushed to is not an outage, while builds landing without
+          # announcements, or artifacts that answer in a shape the contract forbids,
+          # are exactly the quiet failures worth waking for. GitLab being unreachable
+          # never reaches here -- those paths fail above, immediately.
+          if [ -z "$matched_pid" ]; then
+            if [ "$contract_breaks" -gt 0 ]; then
+              fail "no announce-complete staged build on $GITLAB_PROJECT_PATH ref $CI_BRANCH within the last 100 pipelines, and $contract_breaks of them contradicted the ci-dist contract (sidecar shape, manifest fields, or marker fields -- see the skip lines above; $in_flight_pipelines more were still landing and $ann_expired_pipelines more had announced through artifacts GitLab has since expired; none of them were counted). GitLab is producing something this pump cannot read; refusing to invent bytes."
+            elif [ "$announce_silent" -gt 0 ]; then
+              fail "no announce-complete staged build on $GITLAB_PROJECT_PATH ref $CI_BRANCH within the last 100 pipelines, but $announce_silent LANDED of them with a successful '$CI_BUILD_JOB' and no '$CI_ANNOUNCEMENT_JOB' announcement (missing job or missing '$CI_ANNOUNCEMENT_PATH'; $in_flight_pipelines pipelines were still running and $ann_expired_pipelines announcements had already aged out of GitLab; neither is counted as unannounced). Builds are landing unannounced: that is how an announcement chain dying looks from here, and this pump is the surface that would otherwise keep printing CURRENT."
+            else
+              echo "::warning::no announce-complete staged build on $GITLAB_PROJECT_PATH ref $CI_BRANCH within the last 100 pipelines ($idle_pipelines had no current successful '$CI_BUILD_JOB' with live artifacts: never built, unsuccessful, or GitLab already expired them; $in_flight_pipelines were still running; $ann_expired_pipelines announced through artifacts GitLab has since expired); nothing to relay this poll and nothing broken, release '$CI_TRACK_RELEASE_TAG' left untouched"
+              {
+                echo "## ci-beta-latest pump"
+                echo ""
+                echo "- decision: **NOTHING PUMPABLE** (green no-op, release untouched)"
+                echo "- scanned the newest 100 \`$CI_BRANCH\` pipelines: \`$idle_pipelines\` without a live-artifact \`$CI_BUILD_JOB\` (never built, failed, or expired), \`$announce_silent\` unannounced builds, \`$contract_breaks\` contract breaks, \`$in_flight_pipelines\` still mid-flight, \`$ann_expired_pipelines\` announced-but-expired"
+                echo "- the poll turns CURRENT or PUMPED on its own the moment one announce-complete build lands; a long stretch here just means the branch has been quiet"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          if [ "$scan_skips" -gt 0 ]; then
+            echo "::warning::$scan_skips scanned $CI_BRANCH pipeline(s) were not announce-complete (reasons in the log above); pumped the newest one that was"
+          fi
+
+          echo "Target build: pipeline $matched_pid ($CI_BUILD_JOB job $build_job, sha ${matched_sha:0:8}) = $ver"
+
+          # Download the four-piece set from the build job's artifacts under
+          # stable names (the version-keyed GitLab directory collapses into
+          # flat stable names for the rolling release).
+          # The scan is over, so its deadline must not strangle the staged fetches:
+          # hand the transports a fresh phase and budget for this one download set.
+          PHASE_NAME="staged fetch"
+          PHASE_BUDGET="$PUMP_BUDGET_SECONDS"
+          PHASE_DEADLINE="$(phase_deadline "$PUMP_BUDGET_SECONDS")"
+          gl_get "$API/projects/$ENC/jobs/$build_job/artifacts/$CHANNEL_ROOT/version.txt" > version.txt \
+            || { die_on_deadline "$?" "$PHASE_NAME"; fail "download version.txt failed"; }
+          gl_dl "$API/projects/$ENC/jobs/$build_job/artifacts/$CHANNEL_ROOT/$ver/$STAGED_APK_NAME" > "$STAGED_APK_NAME" \
+            || { die_on_deadline "$?" "$PHASE_NAME"; fail "download $STAGED_APK_NAME failed"; }
+          gl_get "$API/projects/$ENC/jobs/$build_job/artifacts/$CHANNEL_ROOT/$ver/$STAGED_APK_NAME.sha256" > "$STAGED_APK_NAME.sha256" \
+            || { die_on_deadline "$?" "$PHASE_NAME"; fail "download $STAGED_APK_NAME.sha256 failed"; }
+          gl_get "$API/projects/$ENC/jobs/$build_job/artifacts/$CHANNEL_ROOT/$ver/$STAGED_MANIFEST_NAME" > "$STAGED_MANIFEST_NAME" \
+            || { die_on_deadline "$?" "$PHASE_NAME"; fail "download $STAGED_MANIFEST_NAME failed"; }
+
+          # Self-consistency: bytes are what GitLab said they were, and the four
+          # pieces agree with one another.
+          apk_sha="$(sha256sum "$STAGED_APK_NAME" | cut -d' ' -f1)"
+          expected_sha="$(cut -d' ' -f1 "$STAGED_APK_NAME.sha256" | tr -d '\r\n')"
+          [ -n "$expected_sha" ] || fail "staged sha256 file '$STAGED_APK_NAME.sha256' is empty or unreadable"
+          [ "$apk_sha" = "$expected_sha" ] \
+            || fail "self-consistency: sha256 of the downloaded $STAGED_APK_NAME ($apk_sha) != staged sha256 file ($expected_sha)"
+          [ "$(jq -r '.sha256 // ""' "$STAGED_MANIFEST_NAME")" = "$apk_sha" ] \
+            || fail "self-consistency: manifest sha256 != sha256 of the downloaded APK"
+          [ "$(jq -r '.versionName // ""' "$STAGED_MANIFEST_NAME")" = "$ver" ] \
+            || fail "self-consistency: manifest versionName != version pointer '$ver'"
+          [ "$(tr -d '\r\n' < version.txt)" = "$ver" ] \
+            || fail "self-consistency: downloaded version.txt != '$ver'"
+
+          apk_bytes="$(wc -c < "$STAGED_APK_NAME")"
+          {
+            echo "pipeline_id=$matched_pid"
+            echo "version_name=$ver"
+            echo "version_code=$code"
+            echo "apk_sha256=$apk_sha"
+            echo "apk_bytes=$apk_bytes"
+          } >> "$GITHUB_OUTPUT"
+          echo "Verified four-piece: $ver, $apk_bytes bytes, sha256 $apk_sha"
+
+      # The resolve step only emits outputs for a candidate it fully downloaded;
+      # its green no-op branch (nothing pumpable, nothing broken) exits without
+      # any. Without this guard the step below would run with empty outputs and
+      # an empty pump directory and fail on sha256sum/gh-release-create -- which
+      # is a red run every quiet poll, the exact opposite of what the no-op
+      # promises. Skipping the step outright keeps the promise.
+      - name: Sync the ci-beta-latest release (no-op only if byte-identical)
+        if: steps.resolve.outputs.pipeline_id != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIPELINE_ID: ${{ steps.resolve.outputs.pipeline_id }}
+          VERSION_NAME: ${{ steps.resolve.outputs.version_name }}
+          APK_SHA256: ${{ steps.resolve.outputs.apk_sha256 }}
+          APK_BYTES: ${{ steps.resolve.outputs.apk_bytes }}
+          APK_VERSION_CODE: ${{ steps.resolve.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pump"
+          TAG="$CI_TRACK_RELEASE_TAG"
+          want_ver="$VERSION_NAME"
+          want_sha="$APK_SHA256"
+          four=( "$STAGED_APK_NAME" "$STAGED_APK_NAME.sha256" "$STAGED_MANIFEST_NAME" "version.txt" )
+
+          # Every gh call here gets a wall-clock cap for the same reason the curl
+          # transports have one: a connection that opens and then answers nothing would
+          # otherwise run until the runner timeout, and the log would blame the runner
+          # instead of naming the call. rc 124 means this cap fired rather than gh
+          # failing, and the failure text at each site prints the rc it saw. Reads are
+          # small, so 120s is generous; the byte-moving writes below keep their own,
+          # larger cap because their duration legitimately scales with the APK.
+          GH_TIMEOUT_SECONDS=120
+          run_gh() {
+            timeout "$GH_TIMEOUT_SECONDS" "$@"
+          }
+
+          # The stray-cleanup loop further down reads GitHub asset names and ids,
+          # set by whoever uploaded to this release. Steps are separate shells, so
+          # the pump step carries the same one-line cleaner the resolve step
+          # defines: no fetched field reaches a log line, an annotation, or the
+          # step summary before its control characters are stripped.
+          clean_field() { printf '%s' "$1" | tr -d '[:cntrl:]' | cut -c1-128; }
+
+          # The fourth clock lives here, not up in the resolve step: steps are
+          # separate shells and stray cleanup is this step's only phase. It is
+          # the loop the runner timeout could otherwise reach first -- one capped
+          # DELETE per stray, with the stray count bounded only by what a human
+          # has uploaded. Same return-the-reserved-code shape the transports use,
+          # because the cleanup loop decides on the return value the same way.
+          PHASE_NAME=""
+          PHASE_BUDGET=""
+          PHASE_DEADLINE=""
+          DEADLINE_EXIT=86
+          CLEANUP_BUDGET_SECONDS=300
+          phase_deadline() { echo $(( SECONDS + $1 )); }
+          phase_check() {
+            if [ -n "$PHASE_DEADLINE" ] && [ "$SECONDS" -ge "$PHASE_DEADLINE" ]; then
+              echo "$PHASE_NAME exceeded its ${PHASE_BUDGET}s wall-clock budget before a request" >&2
+              return "$DEADLINE_EXIT"
+            fi
+            return 0
+          }
+
+          # One call probes existence and captures, per asset, its name, GitHub's own
+          # sha256 digest of the bytes it is serving, and its size. The digest is what
+          # the currency check compares, so a poll that turns out to be a no-op never
+          # re-downloads the published bytes from GitHub just to prove they match; the
+          # size is the fallback the check drops to when GitHub has not yet published
+          # a digest. What this deliberately does NOT avoid is the staged download on
+          # the step above: the pump's invariant is that the release matches the
+          # staged BYTES, so the .sha256 sidecar is verified against real bytes rather
+          # than trusted as a claim. A sidecar-only pre-check could skip ~20MB on a
+          # quiet poll, but would print CURRENT over bytes the pump never examined --
+          # a claim-matches-claim check, which is not what this relay promises.
+          set +e
+          run_gh gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | [.name, (.digest // ""), (.size // "" | tostring)] | @tsv' \
+            > "$RUNNER_TEMP/assets.tsv" 2> "$RUNNER_TEMP/view.err"
+          view_rc=$?
+          set -e
+          cut -f1 "$RUNNER_TEMP/assets.tsv" > "$RUNNER_TEMP/assets.out" || true
+
+          # Whether the release exists is not decided from the wording of one error
+          # message: gh's phrasing (or a proxy's error page) can change underneath us,
+          # and a pump that cannot tell "release missing" from "release unreadable" can
+          # neither bootstrap the rolling release nor fail honestly. So a failed first
+          # probe is confirmed by a second, differently-shaped one -- the plain REST
+          # endpoint releases/tags/<tag>, which answers 404 for a missing release.
+          #   - view succeeded: release exists, asset face known.
+          #   - view failed, tag endpoint answered: the release IS there and its asset
+          #     list is not readable, so neither currency nor the downgrade direction is
+          #     provable; stop red instead of guessing it is current or guessing it is
+          #     missing (either guess writes or fails to write on unproven state).
+          #   - both failed: proceed as if absent. That guess is deliberately cheap,
+          #     because the only write that follows is 'gh release create', which itself
+          #     refuses to create over an existing tag: a wrong call costs one red poll
+          #     and can never clobber published bytes.
+          release_exists=0
+          if [ "$view_rc" -eq 0 ]; then
+            release_exists=1
+          elif [ "$view_rc" -eq 124 ]; then
+            echo "gh release view stderr:"
+            cat "$RUNNER_TEMP/view.err"
+            echo "::error::'gh release view' hit the pump's own ${GH_TIMEOUT_SECONDS}s cap; a stalled connection to GitHub is not an answer about whether the release exists"
+            {
+              echo "## ci-beta-latest pump"
+              echo ""
+              echo "- decision: **ABORTED** (fail-closed, release untouched)"
+              echo "- 'gh release view' hit the pump's own ${GH_TIMEOUT_SECONDS}s cap, so neither the existence nor the currency of release \`$TAG\` is provable from a stalled connection"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          else
+            echo "gh release view failed (rc=$view_rc); confirming with the releases/tags endpoint"
+            cat "$RUNNER_TEMP/view.err"
+            api_rc=0
+            run_gh gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent \
+              > "$RUNNER_TEMP/tag-probe.out" 2> "$RUNNER_TEMP/tag-probe.err" || api_rc=$?
+            if [ "$api_rc" -eq 0 ]; then
+              echo "::error::release '$TAG' exists (releases/tags answered) but its asset list could not be read (gh release view rc=$view_rc); currency and the downgrade direction are both unprovable, and a blind clobber is exactly what this pump exists to refuse"
+              cat "$RUNNER_TEMP/tag-probe.err"
+              {
+                echo "## ci-beta-latest pump"
+                echo ""
+                echo "- decision: **ABORTED** (fail-closed, release untouched)"
+                echo "- release \`$TAG\` exists but its asset list could not be read (gh release view rc=$view_rc); neither currency nor the downgrade direction is provable, and the pump will not guess either"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            echo "releases/tags probe failed too (rc=$api_rc, 124 would be the pump's own ${GH_TIMEOUT_SECONDS}s cap): proceeding as if absent and letting 'gh release create' arbitrate"
+            cat "$RUNNER_TEMP/tag-probe.err"
+            release_exists=0
+          fi
+
+          # GitHub's digest and size per published asset, read once into maps used by
+          # the currency check below and by the downgrade guard after it. An absent or
+          # malformed digest is recorded empty, which counts as "not usable" in both
+          # places -- never as a match. The fields are split by hand rather than with
+          # `IFS=$'\t' read`, because tab is IFS whitespace and bash collapses adjacent
+          # delimiters: a row whose digest column is empty (the exact case the size
+          # fallback exists for) would otherwise slide the size into the digest.
+          declare -A published_sha=()
+          declare -A published_size=()
+          mapfile -t _asset_rows < "$RUNNER_TEMP/assets.tsv"
+          for _row in "${_asset_rows[@]}"; do
+            [ -n "$_row" ] || continue
+            _rest="$_row"
+            _f1="${_rest%%$'\t'*}"; [ "$_f1" != "$_rest" ] && _rest="${_rest#*$'\t'}" || _rest=""
+            _f2="${_rest%%$'\t'*}"; [ "$_f2" != "$_rest" ] && _rest="${_rest#*$'\t'}" || _rest=""
+            _f3="$_rest"
+            [ -n "$_f1" ] || continue
+            case "$_f2" in
+              sha256:*) published_sha["$_f1"]="${_f2#sha256:}" ;;
+              *) published_sha["$_f1"]="" ;;
+            esac
+            published_size["$_f1"]="$_f3"
+          done
+
+          # Current means the release carries exactly the four-piece set -- nothing
+          # missing, nothing extra -- and those four are the staged bytes. Proof is
+          # GitHub's sha256 digest whenever it has one. A freshly uploaded asset can
+          # briefly have no digest, and treating that as "not current" without a
+          # fallback would re-upload the whole ~20MB set on every poll until it
+          # appears, clobbering assets consumers may be downloading -- so the check
+          # falls back to name-plus-size for exactly that case and says so in the log
+          # and the summary. A size match is weaker than a digest match, but it is not
+          # a rubber stamp: any differing size, or a stray/missing asset, still pumps,
+          # and the downgrade guard behind this still refuses to act on a torn release
+          # whose APK digest is missing. On the digest basis the failure direction is a
+          # redundant re-upload, never a false CURRENT; on the size fallback it is not
+          # absolute -- a rebuild with byte-different but equal-sized assets (same-length
+          # CalVer strings, a coincidentally equal APK size) could read CURRENT until
+          # GitHub publishes digests. That window is minutes wide, opens only on a poll
+          # landing right after this pump's own upload, and the next poll self-heals it.
+          # The "exactly four" half is deliberately
+          # stronger than an APK-sha comparison: gh uploads the pieces sequentially, so
+          # an interrupted run could leave a new APK beside an old manifest or version
+          # pointer (caught by the digest/size pass) or a stray leftover asset (caught
+          # here), and a weaker check would print CURRENT forever over that release
+          # without ever running the cleanup below.
+          fully_current=0
+          current_basis=""
+          if [ "$release_exists" -eq 1 ]; then
+            declare -A staged_sha=()
+            declare -A staged_size=()
+            for f in "${four[@]}"; do
+              staged_sha["$f"]="$(sha256sum "$f" | cut -d' ' -f1)"
+              staged_size["$f"]="$(wc -c < "$f" | tr -d '[:space:]')"
+            done
+
+            have_count="$(wc -l < "$RUNNER_TEMP/assets.tsv" | tr -d '[:space:]')"
+            four_names=1
+            for f in "${four[@]}"; do
+              [ -n "${published_size["$f"]:-}" ] || four_names=0
+            done
+            if [ "$have_count" != "4" ] || [ "$four_names" -eq 0 ]; then
+              echo "release '$TAG' carries $have_count asset(s) instead of exactly the four-piece set; re-uploading and clearing extras"
+            else
+              digests_ok=1
+              for f in "${four[@]}"; do
+                case "${published_sha["$f"]:-}" in
+                  ""|*[!0-9a-f]*) digests_ok=0 ;;
+                esac
+              done
+              if [ "$digests_ok" -eq 1 ]; then
+                fully_current=1
+                current_basis="sha256 digests"
+                for f in "${four[@]}"; do
+                  if [ "${published_sha["$f"]}" != "${staged_sha["$f"]}" ]; then
+                    echo "release asset '$f' digest '${published_sha["$f"]}' != staged sha256 '${staged_sha["$f"]}'; re-uploading the four-piece set"
+                    fully_current=0
+                    break
+                  fi
+                done
+              else
+                echo "::warning::release '$TAG' has asset(s) without a published sha256 digest (GitHub computes these shortly after upload); this poll falls back to comparing names and sizes"
+                fully_current=1
+                current_basis="names and sizes (digests not yet published by GitHub)"
+                for f in "${four[@]}"; do
+                  if [ "${published_size["$f"]}" != "${staged_size["$f"]}" ]; then
+                    echo "release asset '$f' size '${published_size["$f"]:-<none>}' != staged size '${staged_size["$f"]}'; re-uploading the four-piece set"
+                    fully_current=0
+                    break
+                  fi
+                done
+                # A size match alone is the weakest face this pump will put its
+                # name on: a stale release whose APK happens to match byte-for-byte
+                # in size would read CURRENT forever. Sizes are only the gate; on
+                # the other side of the gate, byte-compare the three small assets
+                # (hundreds of bytes each) against the staged copies. The APK
+                # itself stays size-compared, which is survivable because the equal
+                # sha256 sidecar commits the APK CONTENT -- the sidecar is
+                # sha256(the APK), so different APK bytes mean different sidecar bytes
+                # and the content-compare below catches them; only a SHA-256
+                # collision slips past this face. The equal manifest pins the
+                # version on top of that: same versionCode, same size, different
+                # bytes could only be a rebuild of the SAME OTA identity, never a
+                # missed newer build. If even a
+                # small asset cannot be fetched, CURRENT is unprovable on this
+                # basis and the poll stops red rather than trusting sizes.
+                if [ "$fully_current" -eq 1 ]; then
+                  mkdir -p "$RUNNER_TEMP/weakcmp"
+                  set +e
+                  run_gh gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+                    --pattern version.txt --pattern "$STAGED_APK_NAME.sha256" --pattern "$STAGED_MANIFEST_NAME" \
+                    --dir "$RUNNER_TEMP/weakcmp" --clobber > "$RUNNER_TEMP/weakcmp.out" 2> "$RUNNER_TEMP/weakcmp.err"
+                  weak_rc=$?
+                  set -e
+                  if [ "$weak_rc" -ne 0 ]; then
+                    echo "::error::release '$TAG' digests are unpublished and its small assets could not be fetched to content-compare them (download rc=$weak_rc, where 124 is the pump's own ${GH_TIMEOUT_SECONDS}s cap on gh calls): on the size-only basis CURRENT cannot be proven, so this poll stops red instead of guessing"
+                    cat "$RUNNER_TEMP/weakcmp.out"
+                    cat "$RUNNER_TEMP/weakcmp.err"
+                    {
+                      echo "## ci-beta-latest pump"
+                      echo ""
+                      echo "- decision: **ABORTED** (fail-closed, release untouched)"
+                      echo "- no sha256 digests published and the small assets were unreadable, so no basis could prove the release current"
+                    } >> "$GITHUB_STEP_SUMMARY"
+                    exit 1
+                  fi
+                  weak_diff=""
+                  for f in version.txt "$STAGED_APK_NAME.sha256" "$STAGED_MANIFEST_NAME"; do
+                    if ! cmp -s "$f" "$RUNNER_TEMP/weakcmp/$f"; then
+                      weak_diff="$f"
+                      break
+                    fi
+                  done
+                  if [ -n "$weak_diff" ]; then
+                    echo "release asset '$weak_diff' content differs from the staged copy although sizes matched (size-only digest basis): re-uploading the four-piece set"
+                    fully_current=0
+                  else
+                    current_basis="names, sizes, and byte-identical small assets (digests not yet published by GitHub)"
+                  fi
+                fi
+              fi
+            fi
+          fi
+
+          if [ "$fully_current" -eq 1 ]; then
+            echo "CURRENT $want_ver $want_sha (release '$TAG' already carries the complete four-piece set verified by $current_basis; no-op)"
+            {
+              echo "## ci-beta-latest pump"
+              echo ""
+              echo "- decision: **CURRENT** (no-op)"
+              echo "- verified by: $current_basis"
+              echo "- version: \`$want_ver\`"
+              echo "- apk sha256: \`$want_sha\`"
+              echo "- source: GitLab pipeline \`$PIPELINE_ID\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Refuse to roll the public rolling release backwards. This runs only
+          # once the release is known not to be current, i.e. immediately before a
+          # write: a pure no-op has nothing to downgrade and must never be gated.
+          # The scan takes the newest announce-complete build, but GitLab artifacts
+          # expire: if a newer build's artifacts or announcement marker ever go
+          # away, the scan lands on an older one and a plain clobber would silently
+          # downgrade every consumer, plus the npm index that derives its version
+          # face from these bytes. versionCode is the fleet's monotonic axis, so any
+          # write here has to prove it moves that axis forward or sideways.
+          #
+          # Two shapes of published bytes, and each has a direction test:
+          #  - a release that declares a version face (its asset list names the
+          #    manifest): read that manifest and compare versionCodes. An unreadable
+          #    manifest means the published face is unknown, so stop red -- guessing
+          #    here is exactly the silent downgrade this guard exists to prevent.
+          #  - a torn release with no manifest: it is outside the four-piece
+          #    contract, so there is no version face to read, but it can still be
+          #    holding newer bytes from an interrupted upload. GitHub's own digest of
+          #    the published APK settles the question: if those bytes are the ones we
+          #    are about to publish, only the sidecars are missing and rebuilding
+          #    them is provably not a downgrade; if they differ, no manifest and no
+          #    matching APK means nothing here pins the release's version, so a write
+          #    is unprovable and stops red instead of repairing blind. Only a release
+          #    with no APK asset at all is genuinely contentless, and there is no
+          #    direction to check.
+          #
+          # (The published digest map this reads is built above the currency check.)
+          if [ "$release_exists" -eq 1 ]; then
+            published_apk_sha="${published_sha["$STAGED_APK_NAME"]:-}"
+            has_manifest=0
+            grep -qxF "$STAGED_MANIFEST_NAME" "$RUNNER_TEMP/assets.out" && has_manifest=1
+            has_apk_asset=0
+            grep -qxF "$STAGED_APK_NAME" "$RUNNER_TEMP/assets.out" && has_apk_asset=1
+
+            if [ "$has_manifest" -eq 1 ]; then
+              mkdir -p "$RUNNER_TEMP/curmeta"
+              set +e
+              run_gh gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$STAGED_MANIFEST_NAME" \
+                --dir "$RUNNER_TEMP/curmeta" --clobber > "$RUNNER_TEMP/meta.out" 2> "$RUNNER_TEMP/meta.err"
+              meta_rc=$?
+              set -e
+              cur_code=""
+              if [ "$meta_rc" -eq 0 ] && [ -f "$RUNNER_TEMP/curmeta/$STAGED_MANIFEST_NAME" ]; then
+                cur_code="$(jq -r '.versionCode // ""' "$RUNNER_TEMP/curmeta/$STAGED_MANIFEST_NAME" || true)"
+              fi
+              if [[ ! "$cur_code" =~ ^[0-9]+$ ]]; then
+                echo "::error::release '$TAG' publishes a '$STAGED_MANIFEST_NAME' asset whose versionCode could not be read (download rc=$meta_rc, where 124 is the pump's own ${GH_TIMEOUT_SECONDS}s cap on gh calls rather than a gh error); refusing to overwrite bytes whose version face is unknown. (download stdout and stderr follow)"
+                cat "$RUNNER_TEMP/meta.out"
+                cat "$RUNNER_TEMP/meta.err"
+                {
+                  echo "## ci-beta-latest pump"
+                  echo ""
+                  echo "- decision: **ABORTED** (fail-closed, release untouched)"
+                  echo "- the release declares a \`$STAGED_MANIFEST_NAME\` asset that could not be read, so this pump cannot prove a write would not be a downgrade"
+                  echo "- fix: inspect release \`$TAG\` and repair or remove its manifest asset"
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+            elif [ "$has_apk_asset" -eq 1 ] && [[ ! "$published_apk_sha" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::release '$TAG' carries a '$STAGED_APK_NAME' asset but no readable '$STAGED_MANIFEST_NAME' and no usable sha256 digest for that asset (got '${published_apk_sha:-<none>}'), so its version face is unknown; refusing to overwrite. (GitHub omits the digest while a freshly uploaded asset is still being scanned: rerunning this workflow is the fix.)"
+              {
+                echo "## ci-beta-latest pump"
+                echo ""
+                echo "- decision: **ABORTED** (fail-closed, release untouched)"
+                echo "- the release is torn (assets without a manifest) and its APK digest was unavailable, so no direction test was possible"
+                echo "- fix: rerun this workflow once GitHub has computed the asset digest, or repair/remove release \`$TAG\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+
+            # Direction test. Declared releases compare versionCodes; a torn release
+            # can only say whether its bytes are already the ones we hold.
+            if [ "$has_manifest" -eq 1 ]; then
+              if [[ "${APK_VERSION_CODE:-}" =~ ^[0-9]+$ ]] && [ "$cur_code" -gt "$APK_VERSION_CODE" ]; then
+                echo "::warning::newest announce-complete build is versionCode $APK_VERSION_CODE ($want_ver) but release '$TAG' already publishes versionCode $cur_code -- GitLab no longer offers the newer build (expired artifacts or a missing '$CI_ANNOUNCEMENT_JOB' marker). Refusing to downgrade; the release is left untouched."
+                {
+                  echo "## ci-beta-latest pump"
+                  echo ""
+                  echo "- decision: **REFUSED-DOWNGRADE** (release kept as-is, nothing written)"
+                  echo "- release versionCode \`$cur_code\` is newer than the newest announce-complete candidate \`$APK_VERSION_CODE\` (\`$want_ver\`, pipeline \`$PIPELINE_ID\`)"
+                  echo "- investigate on GitLab: why the newer build is no longer announce-complete (artifact expiry, or a missing/inconsistent \`$CI_ANNOUNCEMENT_JOB\` marker)"
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            elif [ "$has_apk_asset" -eq 1 ] && [ "$published_apk_sha" != "$want_sha" ]; then
+              echo "::error::release '$TAG' is torn (no '$STAGED_MANIFEST_NAME') and its published APK digest '$published_apk_sha' is not the staged sha256 '$want_sha', so those bytes carry an unknown versionCode that this pump cannot prove it is safe to replace. A manifest would name the version and a matching APK would mean only sidecars are missing; neither holds, so this refuses rather than repairs."
+              {
+                echo "## ci-beta-latest pump"
+                echo ""
+                echo "- decision: **ABORTED** (fail-closed, release untouched)"
+                echo "- torn release: assets present, no manifest, and the APK bytes are not the staged candidate"
+                echo "- the pump cannot tell whether those bytes are newer, and overwriting them with pipeline \`$PIPELINE_ID\` could be the silent downgrade the versionCode guard exists to prevent"
+                echo "- fix: inspect release \`$TAG\`; either let a complete four-piece upload land, or remove the release and let the next poll rebuild it"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            elif [ "$has_apk_asset" -eq 1 ]; then
+              echo "::warning::release '$TAG' is torn (no '$STAGED_MANIFEST_NAME') but its published APK is byte-identical to the staged sha256, so only sidecar assets are missing and rebuilding them is not a downgrade."
+            fi
+          fi
+
+          # Both write paths upload the APK, so both get a named wall-clock cap
+          # (GNU timeout: rc 124 means OUR cap fired, distinct from a gh failure).
+          # Without it, a stalled upload is the runner timeout's story to tell; with
+          # it, the step log names the upload phase, and the release either took the
+          # complete set or keeps the previous one for the next poll to retry.
+          UPLOAD_TIMEOUT_SECONDS=600
+          # Asset names this poll actually deleted from the release, for the summary.
+          deleted_strays=""
+          # Set when the cleanup clock trips mid-loop: the remaining strays are
+          # NOT an error condition for this step -- the upload below still lands
+          # the four-piece set, and the release staying non-current guarantees
+          # every later poll re-enters and retries the cleanup.
+          cleanup_deferred=0
+          run_upload() {
+            local rc=0
+            timeout "$UPLOAD_TIMEOUT_SECONDS" "$@" || rc=$?
+            if [ "$rc" -eq 124 ]; then
+              echo "::error::asset upload exceeded its ${UPLOAD_TIMEOUT_SECONDS}s wall-clock cap; the release either took the complete four-piece set or keeps the previous one, and the next poll retries"
+              {
+                echo "## ci-beta-latest pump"
+                echo ""
+                echo "- decision: **WRITE FAILED** (upload hit the ${UPLOAD_TIMEOUT_SECONDS}s wall-clock cap; whether the release took the new four-piece set is unknown until the next poll re-reads it)"
+                echo "- intended version: \`$want_ver\` from GitLab pipeline \`$PIPELINE_ID\`"
+                echo "- fix: read the asset list of release \`$TAG\`; the next poll repairs a merely incomplete one"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            if [ "$rc" -ne 0 ]; then
+              # Permission blip, API error, release deleted mid-poll: gh's own stderr is
+              # in the log, but annotations and the run summary are not, and a red X
+              # with an empty summary is the shape this file keeps refusing to leave
+              # behind. Name the phase, say what is unknown, then let the status stand.
+              echo "::error::asset upload failed (gh rc=$rc); the release either took the complete four-piece set or keeps the previous one, and the next poll re-reads it"
+              {
+                echo "## ci-beta-latest pump"
+                echo ""
+                echo "- decision: **WRITE FAILED** (gh rc=$rc; whether the release took the new four-piece set is unknown until the next poll re-reads it)"
+                echo "- intended version: \`$want_ver\` from GitLab pipeline \`$PIPELINE_ID\`"
+                echo "- fix: read the gh error above and the asset list of release \`$TAG\`; the next poll repairs a merely incomplete one"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            return "$rc"
+          }
+
+          if [ "$release_exists" -eq 0 ]; then
+            run_upload gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --target "$CI_BRANCH" \
+              --title 'CI beta rolling (GitLab mirror)' \
+              --prerelease \
+              --notes "Rolling mirror of the newest announce-complete GitLab beta ci-dist build (source pipeline $PIPELINE_ID, version $want_ver). Built and staged on GitLab; this GitHub release is a byte mirror, not a GitHub build." \
+              "${four[@]}"
+          else
+            # Release exists but is incomplete or carries different bytes: read the
+            # release once by tag (this endpoint returns the numeric release id and
+            # each asset's numeric id), drop any asset outside the four-piece set,
+            # then clobber the four-piece with the new bytes.
+            release_json="$(run_gh gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")" \
+              || {
+                cleanup_read_rc=$?
+                echo "::error::could not read release '$TAG' by tag for stray cleanup (rc=$cleanup_read_rc; 124 would be the pump's own ${GH_TIMEOUT_SECONDS}s cap on gh calls)"
+                {
+                  echo "## ci-beta-latest pump"
+                  echo ""
+                  echo "- decision: **WRITE FAILED** (release-by-tag read failed before stray cleanup; the four-piece set was not uploaded)"
+                  echo "- intended version: \`$want_ver\` from GitLab pipeline \`$PIPELINE_ID\`"
+                  echo "- fix: the gh rc above names the transport; release \`$TAG\` keeps its previous asset set and the next poll retries"
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              }
+            # Arm the fourth clock: the delete count below is only bounded by the
+            # stray count, so the loop checks the deadline before every request,
+            # exactly like the phase transports do.
+            PHASE_NAME="stray cleanup"
+            PHASE_BUDGET="$CLEANUP_BUDGET_SECONDS"
+            PHASE_DEADLINE="$(phase_deadline "$CLEANUP_BUDGET_SECONDS")"
+            while IFS=$'\t' read -r asset_name asset_id; do
+              [ -n "$asset_name" ] || continue
+              asset_name="$(clean_field "$asset_name")"
+              asset_id="$(clean_field "$asset_id")"
+              keep=0
+              for f in "${four[@]}"; do
+                if [ "$asset_name" = "$f" ]; then keep=1; break; fi
+              done
+              if [ "$keep" -eq 0 ]; then
+                if ! phase_check; then
+                  # phase_check already spoke (its line went to stderr, per the
+                  # transport contract). Stopping deletes here is the bounded
+                  # answer the loop was missing: strays cannot pile work onto
+                  # later requests, and the trip names the phase.
+                  cleanup_deferred=1
+                  echo "::warning::stray-asset cleanup stopped at its ${CLEANUP_BUDGET_SECONDS}s budget; remaining strays deferred to the next poll"
+                  break
+                fi
+                echo "Deleting stray asset '$asset_name' (id $asset_id): not in the four-piece set"
+                # A stray-delete failure (permission blip, transient API error)
+                # must not wedge the pump: the clobber upload below still lands
+                # the fresh bytes and the next poll retries the cleanup.
+                if ! run_gh gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" \
+                    > "$RUNNER_TEMP/stray-del.out" 2> "$RUNNER_TEMP/stray-del.err"; then
+                  echo "::warning::could not delete stray asset '$asset_name' (id $asset_id); continuing so the four-piece upload still happens (next poll retries the cleanup)"
+                  cat "$RUNNER_TEMP/stray-del.err"
+                else
+                  deleted_strays="${deleted_strays:+$deleted_strays, }$asset_name"
+                fi
+              fi
+            done < <(jq -r '.assets[] | [.name, (.id | tostring)] | @tsv' <<<"$release_json")
+
+            run_upload gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${four[@]}"
+          fi
+
+          echo "PUMPED $want_ver $want_sha $APK_BYTES"
+          {
+            echo "## ci-beta-latest pump"
+            echo ""
+            echo "- decision: **PUMPED**"
+            # Report which basis the previous release was compared against, so a
+            # steady state that keeps pumping via the weak names+sizes fallback is
+            # visible in the artifact record, not only in per-poll warnings.
+            if [ -n "$current_basis" ]; then
+              echo "- previous-release comparison basis: \`$current_basis\`"
+            fi
+            echo "- version: \`$want_ver\`"
+            echo "- apk sha256: \`$want_sha\`"
+            echo "- apk bytes: $APK_BYTES"
+            echo "- source: GitLab pipeline \`$PIPELINE_ID\`"
+            # Removing anything outside the four-piece set is deliberate (a fifth
+            # asset means the currency check can never pass, so the release stops
+            # being a mirror), but it is still a destructive act on a public release
+            # and the run record has to say what it removed.
+            if [ -n "$deleted_strays" ]; then
+              echo "- stray assets removed: \`$deleted_strays\`"
+            fi
+            if [ "$cleanup_deferred" -eq 1 ]; then
+              echo "- **stray cleanup deferred**: the ${CLEANUP_BUDGET_SECONDS}s cleanup budget ran out mid-loop; remaining strays retry next poll (they keep the release non-current, so the pump re-enters this loop every time)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
