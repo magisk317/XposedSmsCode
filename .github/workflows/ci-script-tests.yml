@@ -107,6 +107,41 @@ jobs:
             exit 1
           fi
 
+      - name: Shell lint (shellcheck)
+        # Error-severity gate over every tracked shell script (shellcheck
+        # ships pre-baked on the runner image; the version is printed for
+        # forensics because check families grow between image generations).
+        # SC1071 ("only bash/sh/dash/ksh supported") is excluded: it is a
+        # language-support boundary, not a defect (no dialect-excluded file
+        # exists in this repo today). A shebang-based grep -L pre-filter was
+        # tried in the xinyi-relay twin and rejected: GNU grep's -L keeps the
+        # plain grep exit polarity (0 only when the pattern MATCHES
+        # somewhere), so the pipeline's exit code flips with whether any zsh
+        # file exists, not with lint results. An empty file set is a hard
+        # fail (same "the guard itself vanished" philosophy as the test step
+        # above). The warning-severity count is governance visibility only
+        # and must never gate: severity is filtered per line because -S
+        # warning includes error-level output, and shellcheck's findings exit
+        # status is absorbed.
+        run: |
+          set -euo pipefail
+          if [ -z "$(git ls-files '*.sh')" ]; then
+            echo "no tracked *.sh files: the shell lint gate itself vanished" >&2
+            exit 1
+          fi
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck -S error --exclude=SC1071
+          warning_count="$({ git ls-files -z '*.sh' \
+            | xargs -0 -r shellcheck -S warning --format=gcc --exclude=SC1071 || true; } | grep -c ': warning:' || true)"
+          echo "shellcheck warning-severity findings (visible-only, not a gate): ${warning_count}"
+          echo "files in dialects shellcheck skips (visible-only):"
+          while IFS= read -r -d '' f; do
+            shebang="$(head -n 1 -- "$f")"
+            case "$shebang" in
+              '#!'*zsh*|'#!'*fish*|'#!'*tcsh*|'#!'*csh*|'#!'*nu*) echo "skipped: $f" ;;
+            esac
+          done < <(git ls-files -z '*.sh')
+
       - name: Report status to GitLab
         if: always()
         continue-on-error: true
