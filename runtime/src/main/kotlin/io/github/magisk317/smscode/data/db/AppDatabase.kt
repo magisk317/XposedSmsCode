@@ -491,6 +491,10 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL("DROP TABLE IF EXISTS `app_info`")
                 db.execSQL("ALTER TABLE `app_info_new` RENAME TO `app_info`")
+                // This one-shot surgery strips the forward_* columns from sms_msg:
+                // XSC never forwards, the columns only ever held defaults since the
+                // forward-domain removal. Rebuild instead of DROP COLUMN so the
+                // migration stays safe on SQLite versions older than 3.35.
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `sms_msg_new` (" +
                         "`id` INTEGER PRIMARY KEY AUTOINCREMENT, `sender` TEXT, `body` TEXT, " +
@@ -727,12 +731,6 @@ abstract class AppDatabase : RoomDatabase() {
          * rule. Stage the child's rows in a constraint-free table, drop it,
          * rebuild the parent, then restore the child from the stage.
          */
-        // v27 strips the forward_* columns from sms_msg: XSC never forwards, the
-        // columns only ever held defaults since the forward-domain removal.
-        // Rebuild instead of DROP COLUMN so the migration stays safe on SQLite
-        // versions older than 3.35.
-
-
         private fun stageTable(db: androidx.sqlite.db.SupportSQLiteDatabase, table: String) {
             if (!tableExists(db, table)) {
                 return
