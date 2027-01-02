@@ -298,7 +298,7 @@ jobs:
 
       - name: Publish to npm (OIDC provenance, no token)
         shell: bash
-        run: npm publish --provenance --access public "$RUNNER_TEMP/npm-package"
+        run: npm publish --provenance --access public --tag latest "$RUNNER_TEMP/npm-package"
 
       - name: Trigger npmmirror sync
         shell: bash
