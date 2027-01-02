@@ -251,11 +251,13 @@ jobs:
           jq -n \
             --arg name "$NPM_PACKAGE" \
             --arg version "$semver" \
+            --arg repo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             '{
               name: $name,
               version: $version,
               description: "CI-track update index for this app; the APK bytes live on the GitHub ci-beta-latest rolling release (see index.json apkUrl).",
               main: "index.json",
+              repository: { type: "git", url: $repo },
               jsdelivr: "index.json",
               unpkg: "index.json",
               files: ["index.json"],
