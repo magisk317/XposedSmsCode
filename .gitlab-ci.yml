@@ -99,6 +99,12 @@ variables:
   # Rollback = flip XPOSED_CHECK_RUNNER_TAG back to "saas-linux-small-amd64"
   # (project CI/CD override or revert that commit).
   XPOSED_MECH_RUNNER_TAG: "saas-linux-small-amd64"
+  # Telegram egress from the GitLab SaaS pool is blackholed (api.telegram.org
+  # connect timeouts on the 01-02 beta pipelines), so the CI card job reads its
+  # own tag pinned to the Oracle arm64 host instead of the shared SaaS MECH
+  # knob. sync:* jobs stay on MECH: their GitHub egress from SaaS works and the
+  # self-hosted pool is the current queue-latency source.
+  XPOSED_TELEGRAM_RUNNER_TAG: "magisk-arm64-linux"
   XPOSED_CHECK_RUNNER_TAG: "magisk-arm64-linux"
 
 .xposed_android_rules:
@@ -531,7 +537,7 @@ telegram:ci:
   stage: release
   allow_failure: true
   tags:
-    - $XPOSED_MECH_RUNNER_TAG
+    - $XPOSED_TELEGRAM_RUNNER_TAG
   variables:
     MAGISK_TELEGRAM_PROJECT_TAG: "📌 #XposedSmsCode"
     MAGISK_TELEGRAM_PROJECT_NAME: "XposedSmsCode"
