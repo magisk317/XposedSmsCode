@@ -1,0 +1,312 @@
+name: npm CI Track
+
+# Publishes the CI-track update index of this app to npm as @magisk317/<pkg>.
+#
+# One file of the npm-channel slice, same shape in xinyi-relay, XposedSmsCode
+# and MiPushFramework. The npm package is an index carrier only: no APK bytes
+# ship inside it. The root index.json is ui-kit's UpdateManifest (schema 1
+# nine fields) and its apkUrl points at this repository's GitHub
+# `ci-beta-latest` rolling release asset -- the overseas APK face beside the
+# ci-dist staging on GitLab. Consumers (CiIndexUpdateSource) read
+#   https://registry.npmmirror.com/@magisk317/<pkg>/latest/files/index.json
+# so the npmmirror sync step at the bottom is part of the contract, not trivia.
+#
+# Same-source guarantee: this leg downloads the `ci-beta-latest` APK first and
+# then walks the GitLab pipelines (same scan as ui-kit's
+# GitLabCiArtifactUpdateSource: ref beta, 4 pages x 25, successful
+# artifact-bearing `android:build` plus a successful artifact-bearing
+# `telegram:ci`) until a pipeline's staged manifest carries that exact
+# sha256. versionCode, versionName, commit and release notes are then taken
+# from that build's staged sidecar/manifest, so the npm index can never
+# describe an APK face the in-app CI source would refuse. A rolling asset
+# that matches no staged build keeps this leg red with the missing face named
+# -- it is never re-indexed from guesswork.
+#
+# Publishing is npm Trusted Publishing (OIDC): the Trusted Publisher for
+# @magisk317/<pkg> is registered to <gh-repo> with the workflow FILE NAME of
+# this file verbatim (`npm-ci-track.yml`). Renaming this file orphans the
+# registration and npm will refuse -- re-register first. There are no npm
+# secrets on this repository and none may be added: `id-token: write` plus
+# `npm publish --provenance` is the whole authorization surface; `contents:
+# read` exists only so gh can download the public rolling release asset.
+#
+# Version rule: the package version is the staged versionName sanitized into
+# semver (every character outside [0-9A-Za-z.-] becomes "-", so the
+# "27.1.0-20270102_012345" build stamp reads as "27.1.0-20270102-012345")
+# plus the suffix "-ci.<github.run_id>". The run id is globally increasing,
+# so repeat dispatches never collide (npm answers 403 for duplicate versions)
+# and every published version names exactly one Actions run. index.json keeps
+# the unsanitized versionName; consumers read versions from there, never from
+# the semver field.
+#
+# force/minSupportedVersionCode differ from the staged manifest on purpose:
+# ci-dist stages force=true because the GitLab channel owns the device OTA,
+# while this npm mirror publishes force=false with minSupportedVersionCode=0
+# so the index itself can never force an install; escalation to a mandatory
+# update stays a single-channel decision inside the app.
+#
+# Deliberate omissions, documented instead of cargo-culted:
+#   * no setup-java -- this leg shells out to curl/gh/jq/npm only; versions
+#     arrive through the GitLab API face, not by unpacking APKs.
+#   * no workflow_run trigger -- the ci-beta-latest updater workflow does not
+#     exist in this repository yet, so there is no workflow name to hook, and
+#     the first publish is a gated human act. Once the updater lands, a
+#     `workflow_run` trigger keyed on its completed success can be added
+#     deliberately.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  GITLAB_PROJECT_PATH: "magisk3171/XposedSmsCode"
+  CHANNEL_ROOT: "ci-dist/com.github.tianma8023.xposed.smscode"
+  STAGED_APK_NAME: "app-ci.apk"
+  STAGED_MANIFEST_NAME: "app-ci-manifest.json"
+  NPM_PACKAGE: "@magisk317/smscode-ci"
+  CI_TRACK_RELEASE_TAG: ci-beta-latest
+  CI_BRANCH: beta
+  CI_BUILD_JOB: android:build
+  CI_ANNOUNCEMENT_JOB: telegram:ci
+  CI_ANNOUNCEMENT_PATH: ci-dist/telegram-announcement.txt
+
+jobs:
+  npm-ci-track:
+    name: Publish npm index (@magisk317/smscode-ci)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24 for its npm 11 major line; the next step pins npm
+          # explicitly because Trusted Publishing has an npm floor.
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+
+      - name: Pin npm (Trusted Publishing floor)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@11
+          node --version
+          npm --version
+
+      - name: Download the ci-beta-latest rolling asset
+        id: asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/ci-beta-latest"
+          mkdir -p "$dir"
+          if ! gh release download "$CI_TRACK_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$STAGED_APK_NAME" --dir "$dir"; then
+            echo "::error::GitHub release '$CI_TRACK_RELEASE_TAG' in $GITHUB_REPOSITORY does not carry '$STAGED_APK_NAME'. This leg only mirrors that rolling asset: land the asset updater (or backfill the release from a pipeline's ci-dist bytes) first, then re-dispatch. The npm index stays unpublished until the APK face exists."
+            exit 1
+          fi
+          if [ ! -f "$dir/$STAGED_APK_NAME" ]; then
+            echo "::error::gh reported success but '$dir/$STAGED_APK_NAME' is absent (pattern matched nothing)"
+            exit 1
+          fi
+          asset_sha256="$(sha256sum "$dir/$STAGED_APK_NAME" | cut -d' ' -f1)"
+          asset_bytes="$(wc -c < "$dir/$STAGED_APK_NAME")"
+          echo "asset_sha256=$asset_sha256" >> "$GITHUB_OUTPUT"
+          echo "ci-beta-latest/$STAGED_APK_NAME: $asset_bytes bytes, sha256 $asset_sha256"
+
+      - name: Find the staged build the rolling asset carries (ui-kit probe path)
+        id: probe
+        shell: bash
+        env:
+          ASSET_SHA256: ${{ steps.asset.outputs.asset_sha256 }}
+        run: |
+          set -euo pipefail
+          API="https://gitlab.com/api/v4"
+          ENC="${GITLAB_PROJECT_PATH//\//%2F}"
+          UA="npm-ci-track GitHub Actions (mirrors ui-kit GitLabCiArtifactUpdateSource)"
+
+          fail() { echo "::error::$*" >&2; exit 1; }
+          gl_get() { curl -fsS --retry 2 --retry-delay 3 -H "User-Agent: $UA" "$1"; }
+
+          matched_pid=""
+          matched_sha=""
+          matched_job=""
+          sidecar=""
+          version_code=""
+          staged_sha256=""
+          page=1
+          while [ "$page" -le 4 ]; do
+            pipelines="$(gl_get "$API/projects/$ENC/pipelines?ref=$CI_BRANCH&per_page=25&page=$page")" \
+              || fail "GitLab API unreachable scanning $GITLAB_PROJECT_PATH ref $CI_BRANCH (page $page)"
+            [ "$(jq 'length' <<<"$pipelines")" -gt 0 ] || break
+            while read -r pipeline_id pipeline_sha; do
+              [ -n "$pipeline_id" ] || continue
+              jobs_json="$(gl_get "$API/projects/$ENC/pipelines/$pipeline_id/jobs?per_page=100")" || continue
+              matched_job="$(jq -r --arg n "$CI_BUILD_JOB" \
+                'map(select(.name == $n and .status == "success" and ((.artifacts_file // {}) | (.filename // "")) != "")) | first // empty | .id' \
+                <<<"$jobs_json")"
+              [ -n "$matched_job" ] || continue
+              ann_job="$(jq -r --arg n "$CI_ANNOUNCEMENT_JOB" \
+                'map(select(.name == $n and .status == "success" and ((.artifacts_file // {}) | (.filename // "")) != "")) | first // empty | .id' \
+                <<<"$jobs_json")"
+              [ -n "$ann_job" ] || continue
+              ver="$(gl_get "$API/projects/$ENC/jobs/$matched_job/artifacts/$CHANNEL_ROOT/version.txt" | tr -d '\r\n')" || continue
+              manifest="$(gl_get "$API/projects/$ENC/jobs/$matched_job/artifacts/$CHANNEL_ROOT/$ver/$STAGED_MANIFEST_NAME")" || continue
+              [ "$(jq -r '.sha256 // ""' <<<"$manifest")" = "$ASSET_SHA256" ] || continue
+
+              # The asset matches this build. Everything after this point is a
+              # hard gate, not a filter: the client would still offer this
+              # build, so a defect here must surface as red, not be skipped.
+              [[ "$ver" =~ ^[A-Za-z0-9._+-]+-[0-9]{8}_[0-9]{6}$ ]] \
+                || fail "pipeline $pipeline_id staged sidecar '$ver' outside the version shape"
+              [ "$(jq -r '.versionName // ""' <<<"$manifest")" = "$ver" ] \
+                || fail "pipeline $pipeline_id staged manifest versionName disagrees with its sidecar"
+              candidate_code="$(jq -r '.versionCode' <<<"$manifest")"
+              [[ "$candidate_code" =~ ^[0-9]+$ ]] && [ "$candidate_code" -gt 0 ] \
+                || fail "pipeline $pipeline_id manifest versionCode '$candidate_code' unusable"
+
+              marker="$(gl_get "$API/projects/$ENC/jobs/$ann_job/artifacts/$CI_ANNOUNCEMENT_PATH" | tr -d '\r')" \
+                || fail "pipeline $pipeline_id announcement job has no readable $CI_ANNOUNCEMENT_PATH"
+              marker_pipeline=""
+              marker_commit=""
+              marker_manager=""
+              marker_runtime=""
+              while IFS='=' read -r mkey mvalue; do
+                case "$mkey" in
+                  pipeline_id) marker_pipeline="$mvalue" ;;
+                  commit) marker_commit="$mvalue" ;;
+                  manager_version) marker_manager="$mvalue" ;;
+                  runtime_version) marker_runtime="$mvalue" ;;
+                esac
+              done <<<"$marker"
+              [ "$marker_pipeline" = "$pipeline_id" ] \
+                || fail "marker pipeline_id '$marker_pipeline' != pipeline $pipeline_id"
+              [ "${marker_commit:0:8}" = "${pipeline_sha:0:8}" ] \
+                || fail "marker commit '$marker_commit' does not match pipeline sha ${pipeline_sha:0:8}"
+              [ "$marker_manager" = "$ver" ] && [ "$marker_runtime" = "$ver" ] \
+                || fail "marker versions (manager '$marker_manager', runtime '$marker_runtime') disagree with sidecar '$ver'"
+
+              matched_pid="$pipeline_id"
+              matched_sha="$pipeline_sha"
+              sidecar="$ver"
+              version_code="$candidate_code"
+              staged_sha256="$(jq -r .sha256 <<<"$manifest")"
+              break 2
+            done < <(jq -r '.[] | "\(.id) \(.sha)"' <<<"$pipelines")
+            page=$((page + 1))
+          done
+          [ -n "$matched_pid" ] || fail "GitHub ci-beta-latest '$STAGED_APK_NAME' (sha256 $ASSET_SHA256) matches no announce-complete staged build on $CI_BRANCH within the last 100 pipelines: the rolling asset predates the ci-dist staging contract or was published from bytes GitLab never staged. Refusing to index it."
+
+          commit_title="$(gl_get "$API/projects/$ENC/repository/commits/$matched_sha" | jq -r '.title // ""')" || commit_title=""
+
+          {
+            echo "pipeline_id=$matched_pid"
+            echo "build_job_id=$matched_job"
+            echo "version_name=$sidecar"
+            echo "version_code=$version_code"
+            echo "sha256=$staged_sha256"
+            echo "commit_short=${matched_sha:0:8}"
+            echo "release_notes<<release-notes-end"
+            printf '%s\n' "$commit_title"
+            echo "release-notes-end"
+          } >> "$GITHUB_OUTPUT"
+          echo "Indexed build: pipeline $matched_pid (job $matched_job, sha ${matched_sha:0:8}) = $sidecar / versionCode $version_code"
+
+      - name: Assemble npm package
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.probe.outputs.version_name }}
+          VERSION_CODE: ${{ steps.probe.outputs.version_code }}
+          APK_SHA256: ${{ steps.probe.outputs.sha256 }}
+          COMMIT_SHORT: ${{ steps.probe.outputs.commit_short }}
+          RELEASE_NOTES: ${{ steps.probe.outputs.release_notes }}
+        run: |
+          set -euo pipefail
+          pkg_dir="$RUNNER_TEMP/npm-package"
+          rm -rf "$pkg_dir"
+          mkdir -p "$pkg_dir"
+
+          # Sanitize: characters outside [0-9A-Za-z.-] all become "-" (the
+          # build stamp's underscore being the everyday one). The versionName
+          # core before the stamp is already semver, so the numeric core
+          # survives untouched.
+          semver_base="$(printf '%s' "$VERSION_NAME" | tr -c 'A-Za-z0-9.-' '-')"
+          semver="${semver_base}-ci.${GITHUB_RUN_ID}"
+          if [[ ! "$semver" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::sanitized version '$semver' is not semver (source versionName '$VERSION_NAME')"
+            exit 1
+          fi
+
+          apk_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${CI_TRACK_RELEASE_TAG}/${STAGED_APK_NAME}"
+
+          jq -n \
+            --arg name "$NPM_PACKAGE" \
+            --arg version "$semver" \
+            '{
+              name: $name,
+              version: $version,
+              description: "CI-track update index for this app; the APK bytes live on the GitHub ci-beta-latest rolling release (see index.json apkUrl).",
+              main: "index.json",
+              jsdelivr: "index.json",
+              unpkg: "index.json",
+              files: ["index.json"],
+              publishConfig: { access: "public" }
+            }' > "$pkg_dir/package.json"
+
+          # UpdateManifest schema 1, nine fields, exactly the names ui-kit
+          # serializes. The staged manifest's schema/variant keys stay behind:
+          # consumers decode with the same nine-field model.
+          jq -n \
+            --argjson versionCode "$VERSION_CODE" \
+            --arg versionName "$VERSION_NAME" \
+            --arg apkUrl "$apk_url" \
+            --arg releaseNotes "$RELEASE_NOTES" \
+            --arg sha256 "$APK_SHA256" \
+            --arg commit "$COMMIT_SHORT" \
+            '{
+              versionCode: $versionCode,
+              versionName: $versionName,
+              apkUrl: $apkUrl,
+              releaseNotes: $releaseNotes,
+              force: false,
+              minSupportedVersionCode: 0,
+              sha256: $sha256,
+              branch: "beta",
+              commit: $commit
+            }' > "$pkg_dir/index.json"
+
+          echo '--- package.json'
+          cat "$pkg_dir/package.json"
+          echo '--- index.json'
+          cat "$pkg_dir/index.json"
+          {
+            echo "## npm CI track"
+            echo ""
+            echo "- package: \`$NPM_PACKAGE@$semver\`"
+            echo "- indexed build: \`$VERSION_NAME\` (commit \`${COMMIT_SHORT}\`, sha256 \`$APK_SHA256\`)"
+            echo "- apkUrl: $apk_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to npm (OIDC provenance, no token)
+        shell: bash
+        run: npm publish --provenance --access public "$RUNNER_TEMP/npm-package"
+
+      - name: Trigger npmmirror sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          sync_url="https://registry.npmmirror.com/${NPM_PACKAGE/\//%2F}/sync"
+          if curl -fsS --max-time 60 -X PUT "$sync_url"; then
+            echo "npmmirror sync triggered for $NPM_PACKAGE (mirror settles in about a minute)"
+          else
+            echo "::warning::npmmirror sync trigger failed. The package is already live on registry.npmjs.org; npmmirror consumers read the previous index until the mirror catches up. Retry manually: curl -X PUT $sync_url"
+          fi
